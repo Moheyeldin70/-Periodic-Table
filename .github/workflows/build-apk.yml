@@ -33,7 +33,7 @@ jobs:
         run: npm run build
 
       - name: Install Capacitor Android tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+        run: npm install --no-save --legacy-peer-deps @capacitor/cli@^9 @capacitor/android@^9
 
       - name: Initialize Android project if absent & sync web assets
         run: |

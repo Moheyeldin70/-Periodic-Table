@@ -28,6 +28,12 @@ import {
   getInitialLang,
   getLanguageDir,
 } from './utils/localization';
+import {
+  hideNativeSplash,
+  isNativePlatform,
+  registerNativeBackButton,
+  syncNativeStatusBar,
+} from './utils/nativeAndroid';
 import { StateIcon } from './components/StateIcon';
 import { PeriodicTableView } from './components/PeriodicTableView';
 import { ElementModal } from './components/ElementModal';
@@ -81,21 +87,26 @@ export default function App() {
   const [compareElementA, setCompareElementA] = useState<ElementData>(ALL_ELEMENTS[10]); // Na
   const [compareElementB, setCompareElementB] = useState<ElementData>(ALL_ELEMENTS[18]); // K
   const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const navStateRef = useRef({ langMenuOpen, selectedElement, viewMode });
+  navStateRef.current = { langMenuOpen, selectedElement, viewMode };
 
   const t = UI_TEXT[lang];
   const currentLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.code === lang) ?? LANGUAGE_OPTIONS[0];
 
-  // End initial periodic-table wave cleanly once settled
+  // End initial periodic-table wave cleanly once settled & hide native splash
   useEffect(() => {
+    void hideNativeSplash();
     const timer = window.setTimeout(() => {
       setEntranceActive(false);
     }, 800);
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Initialize root history entry and sync browser / Android hardware Back button
+  // Initialize root history entry for browsers (native Android uses @capacitor/app backButton)
   useEffect(() => {
+    if (isNativePlatform()) return;
+
     const rootState: NavHistoryState = {
       ptNav: true,
       viewMode: 'table',
@@ -134,7 +145,27 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Sync dark mode class on <html>
+  // Native Android hardware Back button handler via @capacitor/app
+  useEffect(() => {
+    return registerNativeBackButton(() => {
+      const cur = navStateRef.current;
+      if (cur.langMenuOpen) {
+        setLangMenuOpen(false);
+        return true;
+      }
+      if (cur.selectedElement) {
+        setSelectedElement(null);
+        return true;
+      }
+      if (cur.viewMode !== 'table') {
+        setViewMode('table');
+        return true;
+      }
+      return false;
+    });
+  }, []);
+
+  // Sync dark mode class on <html> and native Android StatusBar
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -147,6 +178,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    void syncNativeStatusBar(theme);
   }, [theme]);
 
   // Sync language & direction on <html>
@@ -240,6 +272,11 @@ export default function App() {
       setEntranceActive(false);
       if (nextMode === viewMode) return;
 
+      if (isNativePlatform()) {
+        setViewMode(nextMode);
+        return;
+      }
+
       if (nextMode === 'table') {
         const curState = window.history.state as Partial<NavHistoryState> | null;
         if (curState?.ptNav && curState.viewMode !== 'table' && curState.modalNumber == null) {
@@ -281,19 +318,21 @@ export default function App() {
     (el: ElementData) => {
       setLangMenuOpen(false);
       setEntranceActive(false);
-      const nextState: NavHistoryState = {
-        ptNav: true,
-        viewMode,
-        modalNumber: el.number,
-      };
-      try {
-        if (selectedElement) {
-          window.history.replaceState(nextState, '');
-        } else {
-          window.history.pushState(nextState, '');
+      if (!isNativePlatform()) {
+        const nextState: NavHistoryState = {
+          ptNav: true,
+          viewMode,
+          modalNumber: el.number,
+        };
+        try {
+          if (selectedElement) {
+            window.history.replaceState(nextState, '');
+          } else {
+            window.history.pushState(nextState, '');
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
       setSelectedElement(el);
     },
@@ -301,25 +340,29 @@ export default function App() {
   );
 
   const handleCloseModal = useCallback(() => {
-    const curState = window.history.state as Partial<NavHistoryState> | null;
-    if (curState?.ptNav && curState.modalNumber != null) {
-      window.history.back();
-    } else {
-      setSelectedElement(null);
+    if (!isNativePlatform()) {
+      const curState = window.history.state as Partial<NavHistoryState> | null;
+      if (curState?.ptNav && curState.modalNumber != null) {
+        window.history.back();
+        return;
+      }
     }
+    setSelectedElement(null);
   }, []);
 
   const handleNavigateElement = useCallback(
     (atomicNumber: number) => {
       const found = ALL_ELEMENTS.find((el) => el.number === atomicNumber);
       if (!found) return;
-      try {
-        window.history.replaceState(
-          { ptNav: true, viewMode, modalNumber: found.number } satisfies NavHistoryState,
-          ''
-        );
-      } catch {
-        // ignore
+      if (!isNativePlatform()) {
+        try {
+          window.history.replaceState(
+            { ptNav: true, viewMode, modalNumber: found.number } satisfies NavHistoryState,
+            ''
+          );
+        } catch {
+          // ignore
+        }
       }
       setSelectedElement(found);
     },
@@ -343,13 +386,15 @@ export default function App() {
         return;
       }
 
-      try {
-        window.history.replaceState(
-          { ptNav: true, viewMode: 'compare', modalNumber: null } satisfies NavHistoryState,
-          ''
-        );
-      } catch {
-        // ignore
+      if (!isNativePlatform()) {
+        try {
+          window.history.replaceState(
+            { ptNav: true, viewMode: 'compare', modalNumber: null } satisfies NavHistoryState,
+            ''
+          );
+        } catch {
+          // ignore
+        }
       }
       setSelectedElement(null);
       setViewMode('compare');
@@ -359,17 +404,17 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 transition-colors">
-        {/* Top Bar */}
+      <div className="min-h-dvh flex flex-col bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 transition-colors select-none">
+        {/* Sticky Android Top App Bar */}
         <motion.header
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-          className="border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-slate-900/90"
+          className="sticky top-0 z-30 pt-safe border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md"
         >
-        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
           {/* Brand Title */}
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
+          <h1 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
             {t.appTitle}
           </h1>
 
@@ -483,17 +528,17 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
               aria-label={theme === 'dark' ? t.lightMode : t.darkMode}
             >
               {theme === 'dark' ? (
                 <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  <Sun className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400" />
                   <span className="hidden md:inline">{t.lightMode}</span>
                 </>
               ) : (
                 <>
-                  <Moon className="w-3.5 h-3.5 text-slate-600" />
+                  <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-600" />
                   <span className="hidden md:inline">{t.darkMode}</span>
                 </>
               )}
@@ -503,48 +548,7 @@ export default function App() {
       </motion.header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
-        {/* Mobile View Switcher (always accessible on small screens) */}
-        <div className="flex sm:hidden items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-800 w-full">
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('table')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
-                viewMode === 'table'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>{t.tableView}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('grid')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
-                viewMode === 'grid'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>{t.gridView}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('compare')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
-                viewMode === 'compare'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>{t.compareView}</span>
-            </button>
-          </div>
-        </div>
+      <main className="flex-1 max-w-[1520px] w-full mx-auto px-3 sm:px-6 pt-4 pb-24 sm:py-6 space-y-4 sm:space-y-5">
 
         <AnimatePresence mode="wait" initial={false}>
           {viewMode === 'compare' ? (
@@ -765,18 +769,64 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Footer */}
+      {/* Desktop Footer (hidden on mobile Android app view) */}
       <motion.footer
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.35, delay: 0.16 }}
-        className="border-t border-slate-200 dark:border-slate-800/80 py-4 mt-6"
+        className="hidden sm:block border-t border-slate-200 dark:border-slate-800/80 py-4 mt-6"
       >
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.appSubtitle}</span>
           <span>{t.footerHint}</span>
         </div>
       </motion.footer>
+
+      {/* Android Material 3 Bottom Navigation Bar (Mobile / Phone Viewport) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
+      >
+        <div className="grid grid-cols-3 h-16 items-center">
+          {(
+            [
+              { id: 'table', label: t.tableView, Icon: Table2 },
+              { id: 'grid', label: t.gridView, Icon: LayoutGrid },
+              { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = viewMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleChangeViewMode(id)}
+                className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-2 cursor-pointer active:scale-[0.96] transition-transform"
+                aria-current={active ? 'page' : undefined}
+              >
+                <span
+                  className={`inline-flex items-center justify-center w-14 h-7 rounded-full transition-colors ${
+                    active
+                      ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="w-[18px] h-[18px]" />
+                </span>
+                <span
+                  className={`text-[11px] leading-none truncate max-w-full ${
+                    active
+                      ? 'font-bold text-slate-900 dark:text-white'
+                      : 'font-medium text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Element Details Modal */}
       <AnimatePresence>

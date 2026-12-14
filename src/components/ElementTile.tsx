@@ -47,7 +47,7 @@ export const ElementTile: React.FC<ElementTileProps> = ({
             ? ({ '--enter-delay': `${enterDelayMs}ms` } as React.CSSProperties)
             : undefined
         }
-        className={`group text-start flex flex-col justify-between p-4 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+        className={`group text-start flex flex-col justify-between p-4 rounded-xl border transition-all duration-150 cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
           animateEntrance ? 'pt-tile-enter ' : ''
         }${catMeta.tileClasses} ${
           isSelected
@@ -98,7 +98,7 @@ export const ElementTile: React.FC<ElementTileProps> = ({
           ...(animateEntrance ? { '--enter-delay': `${enterDelayMs}ms` } : {}),
         } as React.CSSProperties
       }
-      className={`relative flex flex-col justify-between p-1.5 rounded-lg border text-left transition-all duration-150 cursor-pointer select-none min-h-[68px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
+      className={`relative flex flex-col justify-between p-1.5 rounded-lg border text-left transition-all duration-150 cursor-pointer select-none min-h-[68px] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
         animateEntrance ? 'pt-tile-enter ' : ''
       }${catMeta.tileClasses} ${
         isMatched

@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
   X,
+  ArrowLeft,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   FlaskConical,
@@ -73,6 +75,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
 
   const PrevIcon = lang === 'ar' ? ChevronRight : ChevronLeft;
   const NextIcon = lang === 'ar' ? ChevronLeft : ChevronRight;
+  const BackArrowIcon = lang === 'ar' ? ArrowRight : ArrowLeft;
 
   return (
     <motion.div
@@ -80,79 +83,90 @@ export const ElementModal: React.FC<ElementModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18, ease: 'easeOut' }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-slate-950/60 backdrop-blur-[2px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="element-modal-title"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.97, y: 18 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 8 }}
+        exit={{ opacity: 0, scale: 0.98, y: 14 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl text-slate-900 dark:text-slate-100"
+        className="relative w-full h-dvh sm:h-auto sm:max-w-4xl sm:max-h-[92vh] overflow-y-auto rounded-none sm:rounded-2xl bg-white dark:bg-slate-900 border-0 sm:border sm:border-slate-200 dark:sm:border-slate-800 shadow-2xl text-slate-900 dark:text-slate-100 select-none"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Sticky Modal Header Bar */}
-        <div className="sticky top-0 z-20 flex items-center justify-between gap-4 px-5 py-3.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
-            <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
-              #{element.number}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate font-medium">
-              {catMeta.names[lang]}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className={`inline-flex items-center gap-1 font-medium ${stateMeta.textClass}`}>
-              <StateIcon state={element.state} className="w-3.5 h-3.5" />
-              <span>{stateMeta.names[lang]}</span>
-            </span>
-          </div>
+        {/* Sticky Android Top App Bar / Modal Header */}
+        <div className="sticky top-0 z-20 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 sm:gap-4 px-2 sm:px-5 h-14 sm:h-auto sm:py-3.5">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="sm:hidden inline-flex items-center justify-center w-11 h-11 rounded-full text-slate-700 dark:text-slate-200 active:bg-slate-200/70 dark:active:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                aria-label={t.close}
+              >
+                <BackArrowIcon className="w-5 h-5" />
+              </button>
+              <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                #{element.number}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate font-medium">
+                {catMeta.names[lang]}
+              </span>
+              <span aria-hidden="true" className="hidden sm:inline">·</span>
+              <span className={`hidden sm:inline-flex items-center gap-1 font-medium shrink-0 ${stateMeta.textClass}`}>
+                <StateIcon state={element.state} className="w-3.5 h-3.5" />
+                <span>{stateMeta.names[lang]}</span>
+              </span>
+            </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onCompareElement(element)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-              <span className="hidden sm:inline">{t.compareButton}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!hasPrev}
-              onClick={() => hasPrev && onNavigate(element.number - 1)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-              aria-label={t.previousElement}
-            >
-              <PrevIcon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t.previousElement}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!hasNext}
-              onClick={() => hasNext && onNavigate(element.number + 1)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-              aria-label={t.nextElement}
-            >
-              <span className="hidden sm:inline">{t.nextElement}</span>
-              <NextIcon className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              aria-label={t.close}
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onCompareElement(element)}
+                className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                aria-label={t.compareButton}
+              >
+                <ArrowLeftRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-600 dark:text-sky-400" />
+                <span className="hidden sm:inline">{t.compareButton}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!hasPrev}
+                onClick={() => hasPrev && onNavigate(element.number - 1)}
+                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
+                aria-label={t.previousElement}
+              >
+                <PrevIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">{t.previousElement}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!hasNext}
+                onClick={() => hasNext && onNavigate(element.number + 1)}
+                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
+                aria-label={t.nextElement}
+              >
+                <span className="hidden sm:inline">{t.nextElement}</span>
+                <NextIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label={t.close}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Main Content */}
-        <div className="p-5 sm:p-8 space-y-8">
+        <div className="p-4 sm:p-8 pb-safe space-y-8 select-text">
           {/* Hero: Atomic Tile + Trilingual Names + Bohr Diagram */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6 pb-7 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-5 min-w-0 flex-1">

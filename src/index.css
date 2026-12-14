@@ -38,16 +38,34 @@
     font-family: var(--font-hi);
   }
 
+  html,
   body {
     background-color: #f8fafc;
     color: #0f172a;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html.dark body {
     background-color: #070b12;
     color: #f1f5f9;
   }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .font-mono-tabular {
