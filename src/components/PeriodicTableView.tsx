@@ -9,6 +9,7 @@ interface PeriodicTableViewProps {
   selectedElement: ElementData | null;
   lang: Language;
   viewMode: 'table' | 'grid';
+  animateEntrance?: boolean;
   onSelectElement: (el: ElementData) => void;
   onSelectCategory: (cat: ElementCategory) => void;
 }
@@ -21,6 +22,7 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
   selectedElement,
   lang,
   viewMode,
+  animateEntrance = false,
   onSelectElement,
   onSelectCategory,
 }) => {
@@ -44,7 +46,7 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
 
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-        {matchedList.map((el) => (
+        {matchedList.map((el, idx) => (
           <ElementTile
             key={el.number}
             element={el}
@@ -53,6 +55,8 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
             isSelected={selectedElement?.number === el.number}
             onSelect={onSelectElement}
             compact={false}
+            animateEntrance={animateEntrance}
+            enterDelayMs={Math.min(idx, 18) * 16}
           />
         ))}
       </div>
@@ -100,6 +104,8 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
               isSelected={selectedElement?.number === el.number}
               onSelect={onSelectElement}
               compact={true}
+              animateEntrance={animateEntrance}
+              enterDelayMs={(el.gridRow - 1 + (el.gridCol - 1)) * 12}
             />
           ))}
 
@@ -107,8 +113,16 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectCategory('lanthanide')}
-            style={{ gridRowStart: 6, gridColumnStart: 4 }}
-            className="flex flex-col items-center justify-center p-1 rounded-lg border border-dashed border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20 text-orange-800 dark:text-orange-300 hover:bg-orange-100/70 dark:hover:bg-orange-900/40 transition-colors cursor-pointer min-h-[68px]"
+            style={
+              {
+                gridRowStart: 6,
+                gridColumnStart: 4,
+                ...(animateEntrance ? { '--enter-delay': `${(5 + 2) * 12}ms` } : {}),
+              } as React.CSSProperties
+            }
+            className={`flex flex-col items-center justify-center p-1 rounded-lg border border-dashed border-orange-300 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20 text-orange-800 dark:text-orange-300 hover:bg-orange-100/70 dark:hover:bg-orange-900/40 transition-colors cursor-pointer min-h-[68px] ${
+              animateEntrance ? 'pt-tile-enter' : ''
+            }`}
             title={t.lanthanidesSeries}
           >
             <span className="font-mono-tabular text-[10px] font-bold">57–71</span>
@@ -124,8 +138,16 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectCategory('actinide')}
-            style={{ gridRowStart: 7, gridColumnStart: 4 }}
-            className="flex flex-col items-center justify-center p-1 rounded-lg border border-dashed border-fuchsia-300 dark:border-fuchsia-800 bg-fuchsia-50/50 dark:bg-fuchsia-950/20 text-fuchsia-800 dark:text-fuchsia-300 hover:bg-fuchsia-100/70 dark:hover:bg-fuchsia-900/40 transition-colors cursor-pointer min-h-[68px]"
+            style={
+              {
+                gridRowStart: 7,
+                gridColumnStart: 4,
+                ...(animateEntrance ? { '--enter-delay': `${(6 + 2) * 12}ms` } : {}),
+              } as React.CSSProperties
+            }
+            className={`flex flex-col items-center justify-center p-1 rounded-lg border border-dashed border-fuchsia-300 dark:border-fuchsia-800 bg-fuchsia-50/50 dark:bg-fuchsia-950/20 text-fuchsia-800 dark:text-fuchsia-300 hover:bg-fuchsia-100/70 dark:hover:bg-fuchsia-900/40 transition-colors cursor-pointer min-h-[68px] ${
+              animateEntrance ? 'pt-tile-enter' : ''
+            }`}
             title={t.actinidesSeries}
           >
             <span className="font-mono-tabular text-[10px] font-bold">89–103</span>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Search,
   Sun,
@@ -46,6 +47,16 @@ const CATEGORY_ORDER: ElementCategory[] = [
 
 const STATE_ORDER: MatterState[] = ['solid', 'liquid', 'gas'];
 
+type ViewMode = 'table' | 'grid' | 'compare';
+
+interface NavHistoryState {
+  ptNav: true;
+  viewMode: ViewMode;
+  modalNumber: number | null;
+}
+
+const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
 function getInitialTheme(): Theme {
   try {
     const saved = localStorage.getItem('pt_theme');
@@ -61,10 +72,11 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [lang, setLang] = useState<Language>(getInitialLang);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [entranceActive, setEntranceActive] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState<MatterState | 'all'>('all');
   const [categoryFilter, setCategoryFilter] = useState<ElementCategory | 'all'>('all');
-  const [viewMode, setViewMode] = useState<'table' | 'grid' | 'compare'>('table');
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [selectedElement, setSelectedElement] = useState<ElementData | null>(null);
   const [compareElementA, setCompareElementA] = useState<ElementData>(ALL_ELEMENTS[10]); // Na
   const [compareElementB, setCompareElementB] = useState<ElementData>(ALL_ELEMENTS[18]); // K
@@ -73,6 +85,54 @@ export default function App() {
   const t = UI_TEXT[lang];
   const currentLangOption =
     LANGUAGE_OPTIONS.find((opt) => opt.code === lang) ?? LANGUAGE_OPTIONS[0];
+
+  // End initial periodic-table wave cleanly once settled
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setEntranceActive(false);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Initialize root history entry and sync browser / Android hardware Back button
+  useEffect(() => {
+    const rootState: NavHistoryState = {
+      ptNav: true,
+      viewMode: 'table',
+      modalNumber: null,
+    };
+    try {
+      window.history.replaceState(rootState, '');
+    } catch {
+      // ignore history errors in restricted environments
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      const state = event.state as Partial<NavHistoryState> | null;
+      if (state && state.ptNav) {
+        const nextView: ViewMode =
+          state.viewMode === 'grid' || state.viewMode === 'compare'
+            ? state.viewMode
+            : 'table';
+        const nextModal =
+          typeof state.modalNumber === 'number'
+            ? ALL_ELEMENTS.find((el) => el.number === state.modalNumber) ?? null
+            : null;
+
+        setViewMode(nextView);
+        setSelectedElement(nextModal);
+        setLangMenuOpen(false);
+        setEntranceActive(false);
+      } else {
+        setViewMode('table');
+        setSelectedElement(null);
+        setLangMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -170,32 +230,143 @@ export default function App() {
   };
 
   const handleToggleCategory = (cat: ElementCategory) => {
+    setEntranceActive(false);
     setCategoryFilter((prev) => (prev === cat ? 'all' : cat));
   };
 
-  const handleNavigateElement = (atomicNumber: number) => {
-    const found = ALL_ELEMENTS.find((el) => el.number === atomicNumber);
-    if (found) setSelectedElement(found);
-  };
+  const handleChangeViewMode = useCallback(
+    (nextMode: ViewMode) => {
+      setLangMenuOpen(false);
+      setEntranceActive(false);
+      if (nextMode === viewMode) return;
+
+      if (nextMode === 'table') {
+        const curState = window.history.state as Partial<NavHistoryState> | null;
+        if (curState?.ptNav && curState.viewMode !== 'table' && curState.modalNumber == null) {
+          window.history.back();
+          return;
+        }
+        try {
+          window.history.replaceState(
+            { ptNav: true, viewMode: 'table', modalNumber: null } satisfies NavHistoryState,
+            ''
+          );
+        } catch {
+          // ignore
+        }
+        setViewMode('table');
+        return;
+      }
+
+      const nextState: NavHistoryState = {
+        ptNav: true,
+        viewMode: nextMode,
+        modalNumber: null,
+      };
+      try {
+        if (viewMode === 'table') {
+          window.history.pushState(nextState, '');
+        } else {
+          window.history.replaceState(nextState, '');
+        }
+      } catch {
+        // ignore
+      }
+      setViewMode(nextMode);
+    },
+    [viewMode]
+  );
+
+  const handleOpenElement = useCallback(
+    (el: ElementData) => {
+      setLangMenuOpen(false);
+      setEntranceActive(false);
+      const nextState: NavHistoryState = {
+        ptNav: true,
+        viewMode,
+        modalNumber: el.number,
+      };
+      try {
+        if (selectedElement) {
+          window.history.replaceState(nextState, '');
+        } else {
+          window.history.pushState(nextState, '');
+        }
+      } catch {
+        // ignore
+      }
+      setSelectedElement(el);
+    },
+    [selectedElement, viewMode]
+  );
+
+  const handleCloseModal = useCallback(() => {
+    const curState = window.history.state as Partial<NavHistoryState> | null;
+    if (curState?.ptNav && curState.modalNumber != null) {
+      window.history.back();
+    } else {
+      setSelectedElement(null);
+    }
+  }, []);
+
+  const handleNavigateElement = useCallback(
+    (atomicNumber: number) => {
+      const found = ALL_ELEMENTS.find((el) => el.number === atomicNumber);
+      if (!found) return;
+      try {
+        window.history.replaceState(
+          { ptNav: true, viewMode, modalNumber: found.number } satisfies NavHistoryState,
+          ''
+        );
+      } catch {
+        // ignore
+      }
+      setSelectedElement(found);
+    },
+    [viewMode]
+  );
 
   const handleSwapCompare = () => {
     setCompareElementA(compareElementB);
     setCompareElementB(compareElementA);
   };
 
-  const handleSendToCompare = (el: ElementData) => {
-    if (el.number !== compareElementA.number) {
-      setCompareElementB(compareElementA);
-      setCompareElementA(el);
-    }
-    setSelectedElement(null);
-    setViewMode('compare');
-  };
+  const handleSendToCompare = useCallback(
+    (el: ElementData) => {
+      if (el.number !== compareElementA.number) {
+        setCompareElementB(compareElementA);
+        setCompareElementA(el);
+      }
+
+      if (viewMode === 'compare') {
+        handleCloseModal();
+        return;
+      }
+
+      try {
+        window.history.replaceState(
+          { ptNav: true, viewMode: 'compare', modalNumber: null } satisfies NavHistoryState,
+          ''
+        );
+      } catch {
+        // ignore
+      }
+      setSelectedElement(null);
+      setViewMode('compare');
+    },
+    [compareElementA, handleCloseModal, viewMode]
+  );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Top Bar */}
-      <header className="border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-slate-900/90">
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 transition-colors">
+        {/* Top Bar */}
+        <motion.header
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+          className="border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-slate-900/90"
+        >
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Brand Title */}
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
@@ -209,7 +380,7 @@ export default function App() {
           >
             <button
               type="button"
-              onClick={() => setViewMode('table')}
+              onClick={() => handleChangeViewMode('table')}
               className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 viewMode === 'table'
                   ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
@@ -221,7 +392,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('grid')}
+              onClick={() => handleChangeViewMode('grid')}
               className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 viewMode === 'grid'
                   ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
@@ -233,7 +404,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('compare')}
+              onClick={() => handleChangeViewMode('compare')}
               className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 viewMode === 'compare'
                   ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
@@ -266,41 +437,47 @@ export default function App() {
                 />
               </button>
 
-              {langMenuOpen && (
-                <div
-                  role="listbox"
-                  aria-label={t.languageLabel}
-                  className={`absolute top-full mt-2 w-52 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 z-40 ${
-                    lang === 'ar' ? 'left-0' : 'right-0'
-                  }`}
-                >
-                  {LANGUAGE_OPTIONS.map((opt) => {
-                    const active = opt.code === lang;
-                    return (
-                      <button
-                        key={opt.code}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        onClick={() => handleSelectLanguage(opt.code)}
-                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs transition-colors cursor-pointer text-start ${
-                          active
-                            ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                        }`}
-                      >
-                        <span className="truncate">{opt.nativeName}</span>
-                        <span className="inline-flex items-center gap-1.5 shrink-0">
-                          <span className="font-mono-tabular text-[10px] opacity-60">
-                            {opt.shortCode}
+              <AnimatePresence>
+                {langMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97, y: -4 }}
+                    transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
+                    role="listbox"
+                    aria-label={t.languageLabel}
+                    className={`absolute top-full mt-2 w-52 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 z-40 ${
+                      lang === 'ar' ? 'left-0' : 'right-0'
+                    }`}
+                  >
+                    {LANGUAGE_OPTIONS.map((opt) => {
+                      const active = opt.code === lang;
+                      return (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => handleSelectLanguage(opt.code)}
+                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs transition-colors cursor-pointer text-start ${
+                            active
+                              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <span className="truncate">{opt.nativeName}</span>
+                          <span className="inline-flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono-tabular text-[10px] opacity-60">
+                              {opt.shortCode}
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />}
                           </span>
-                          {active && <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                        </button>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <button
@@ -323,7 +500,7 @@ export default function App() {
             </button>
           </div>
         </div>
-      </header>
+      </motion.header>
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
@@ -332,7 +509,7 @@ export default function App() {
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-800 w-full">
             <button
               type="button"
-              onClick={() => setViewMode('table')}
+              onClick={() => handleChangeViewMode('table')}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                 viewMode === 'table'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -344,7 +521,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('grid')}
+              onClick={() => handleChangeViewMode('grid')}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                 viewMode === 'grid'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -356,7 +533,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('compare')}
+              onClick={() => handleChangeViewMode('compare')}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                 viewMode === 'compare'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -369,36 +546,59 @@ export default function App() {
           </div>
         </div>
 
-        {viewMode === 'compare' ? (
-          <section aria-label={t.compareTitle}>
-            <CompareView
-              elements={ALL_ELEMENTS}
-              elementA={compareElementA}
-              elementB={compareElementB}
-              lang={lang}
-              onChangeA={setCompareElementA}
-              onChangeB={setCompareElementB}
-              onSwap={handleSwapCompare}
-              onInspectElement={setSelectedElement}
-            />
-          </section>
-        ) : (
-          <>
-            {/* Workspace Toolbar: Search + State Filter */}
-            <section className="space-y-4">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                {/* Search Input */}
-                <div className="relative flex-1 max-w-xl">
-                  <Search
-                    className={`w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
-                      lang === 'ar' ? 'right-3.5' : 'left-3.5'
-                    }`}
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.searchPlaceholder}
+        <AnimatePresence mode="wait" initial={false}>
+          {viewMode === 'compare' ? (
+            <motion.section
+              key="compare"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={t.compareTitle}
+            >
+              <CompareView
+                elements={ALL_ELEMENTS}
+                elementA={compareElementA}
+                elementB={compareElementB}
+                lang={lang}
+                onChangeA={setCompareElementA}
+                onChangeB={setCompareElementB}
+                onSwap={handleSwapCompare}
+                onInspectElement={handleOpenElement}
+              />
+            </motion.section>
+          ) : (
+            <motion.div
+              key="explorer"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              className="space-y-5"
+            >
+              {/* Workspace Toolbar: Search + State Filter */}
+              <motion.section
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.32, delay: 0.06, ease: EASE_OUT_EXPO }}
+                className="space-y-4"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  {/* Search Input */}
+                  <div className="relative flex-1 max-w-xl">
+                    <Search
+                      className={`w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+                        lang === 'ar' ? 'right-3.5' : 'left-3.5'
+                      }`}
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setEntranceActive(false);
+                        setSearchQuery(e.target.value);
+                      }}
+                      placeholder={t.searchPlaceholder}
                     className={`w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500 transition-colors ${
                       lang === 'ar' ? 'pr-10 pl-9' : 'pl-10 pr-9'
                     }`}
@@ -426,7 +626,10 @@ export default function App() {
                   >
                     <button
                       type="button"
-                      onClick={() => setStateFilter('all')}
+                      onClick={() => {
+                        setEntranceActive(false);
+                        setStateFilter('all');
+                      }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         stateFilter === 'all'
                           ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -442,7 +645,10 @@ export default function App() {
                         <button
                           key={st}
                           type="button"
-                          onClick={() => setStateFilter((prev) => (prev === st ? 'all' : st))}
+                          onClick={() => {
+                            setEntranceActive(false);
+                            setStateFilter((prev) => (prev === st ? 'all' : st));
+                          }}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             active
                               ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -465,7 +671,10 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setCategoryFilter('all')}
+                  onClick={() => {
+                    setEntranceActive(false);
+                    setCategoryFilter('all');
+                  }}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     categoryFilter === 'all'
                       ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
@@ -527,42 +736,62 @@ export default function App() {
                   </button>
                 )}
               </div>
-            </section>
+              </motion.section>
 
-            {/* Periodic Table or Index Grid */}
-            <section aria-label={t.appTitle}>
-              <PeriodicTableView
-                elements={ALL_ELEMENTS}
-                matchedNumbers={matchedNumbers}
-                selectedElement={selectedElement}
-                lang={lang}
-                viewMode={viewMode}
-                onSelectElement={setSelectedElement}
-                onSelectCategory={handleToggleCategory}
-              />
-            </section>
-          </>
-        )}
+              {/* Periodic Table or Index Grid */}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.section
+                  key={viewMode}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                  aria-label={t.appTitle}
+                >
+                  <PeriodicTableView
+                    elements={ALL_ELEMENTS}
+                    matchedNumbers={matchedNumbers}
+                    selectedElement={selectedElement}
+                    lang={lang}
+                    viewMode={viewMode}
+                    animateEntrance={entranceActive}
+                    onSelectElement={handleOpenElement}
+                    onSelectCategory={handleToggleCategory}
+                  />
+                </motion.section>
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800/80 py-4 mt-6">
+      <motion.footer
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.35, delay: 0.16 }}
+        className="border-t border-slate-200 dark:border-slate-800/80 py-4 mt-6"
+      >
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.appSubtitle}</span>
           <span>{t.footerHint}</span>
         </div>
-      </footer>
+      </motion.footer>
 
       {/* Element Details Modal */}
-      {selectedElement && (
-        <ElementModal
-          element={selectedElement}
-          lang={lang}
-          onClose={() => setSelectedElement(null)}
-          onNavigate={handleNavigateElement}
-          onCompareElement={handleSendToCompare}
-        />
-      )}
+      <AnimatePresence>
+        {selectedElement && (
+          <ElementModal
+            key="element-modal"
+            element={selectedElement}
+            lang={lang}
+            onClose={handleCloseModal}
+            onNavigate={handleNavigateElement}
+            onCompareElement={handleSendToCompare}
+          />
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

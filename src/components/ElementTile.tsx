@@ -11,6 +11,8 @@ interface ElementTileProps {
   isSelected: boolean;
   onSelect: (element: ElementData) => void;
   compact?: boolean;
+  animateEntrance?: boolean;
+  enterDelayMs?: number;
 }
 
 export const ElementTile: React.FC<ElementTileProps> = ({
@@ -20,6 +22,8 @@ export const ElementTile: React.FC<ElementTileProps> = ({
   isSelected,
   onSelect,
   compact = true,
+  animateEntrance = false,
+  enterDelayMs = 0,
 }) => {
   const catMeta = CATEGORY_META[element.category];
   const stateMeta = STATE_META[element.state];
@@ -38,9 +42,14 @@ export const ElementTile: React.FC<ElementTileProps> = ({
       <button
         type="button"
         onClick={() => onSelect(element)}
+        style={
+          animateEntrance
+            ? ({ '--enter-delay': `${enterDelayMs}ms` } as React.CSSProperties)
+            : undefined
+        }
         className={`group text-start flex flex-col justify-between p-4 rounded-xl border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
-          catMeta.tileClasses
-        } ${
+          animateEntrance ? 'pt-tile-enter ' : ''
+        }${catMeta.tileClasses} ${
           isSelected
             ? 'ring-2 ring-sky-500 dark:ring-sky-400 shadow-sm'
             : ''
@@ -82,13 +91,16 @@ export const ElementTile: React.FC<ElementTileProps> = ({
       type="button"
       onClick={() => onSelect(element)}
       title={tileTitle}
-      style={{
-        gridRowStart: element.gridRow,
-        gridColumnStart: element.gridCol,
-      }}
+      style={
+        {
+          gridRowStart: element.gridRow,
+          gridColumnStart: element.gridCol,
+          ...(animateEntrance ? { '--enter-delay': `${enterDelayMs}ms` } : {}),
+        } as React.CSSProperties
+      }
       className={`relative flex flex-col justify-between p-1.5 rounded-lg border text-left transition-all duration-150 cursor-pointer select-none min-h-[68px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
-        catMeta.tileClasses
-      } ${
+        animateEntrance ? 'pt-tile-enter ' : ''
+      }${catMeta.tileClasses} ${
         isMatched
           ? 'opacity-100 hover:-translate-y-0.5 hover:shadow-sm z-0 hover:z-10'
           : 'opacity-20 grayscale-[45%] hover:opacity-75'
