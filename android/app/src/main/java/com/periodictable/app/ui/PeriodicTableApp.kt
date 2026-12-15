@@ -2,7 +2,6 @@ package com.periodictable.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,36 +15,34 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CompareArrows
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -59,27 +56,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.periodictable.app.data.ElementRepository
 import com.periodictable.app.model.AppTab
-import com.periodictable.app.model.LanguageOption
+import com.periodictable.app.model.NavBarPosition
 import com.periodictable.app.model.PeriodicBundle
+import com.periodictable.app.model.StartupDestination
+import com.periodictable.app.model.UiStrings
+import com.periodictable.app.ui.components.LaunchIntroOverlay
 import com.periodictable.app.ui.screens.CompareScreen
 import com.periodictable.app.ui.screens.ElementDetailScreen
 import com.periodictable.app.ui.screens.PeriodicTableScreen
+import com.periodictable.app.ui.screens.SettingsScreen
 import com.periodictable.app.ui.theme.PeriodicTableTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+private enum class RootOverlay {
+    MAIN,
+    DETAIL,
+    SETTINGS,
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,29 +122,61 @@ fun PeriodicTableApp(
     var isDark by rememberSaveable {
         mutableStateOf(ElementRepository.getInitialDarkMode(context))
     }
+    var startupDestination by rememberSaveable {
+        mutableStateOf(ElementRepository.getStartupDestination(context))
+    }
+    var navBarPosition by rememberSaveable {
+        mutableStateOf(ElementRepository.getNavBarPosition(context))
+    }
+
+    val initialPair = remember { ElementRepository.getLastComparePair(context) }
+    val initialTab = remember {
+        when (ElementRepository.getStartupDestination(context)) {
+            StartupDestination.TABLE -> AppTab.TABLE
+            StartupDestination.CARDS -> AppTab.CARDS
+            StartupDestination.COMPARE -> AppTab.COMPARE
+            StartupDestination.RESUME_LAST -> ElementRepository.getLastTab(context)
+        }
+    }
+    val initialElement = remember {
+        if (ElementRepository.getStartupDestination(context) == StartupDestination.RESUME_LAST) {
+            ElementRepository.getLastElementNumber(context)
+        } else {
+            null
+        }
+    }
+
+    var currentTab by rememberSaveable { mutableStateOf(initialTab) }
+    var selectedElementNumber by rememberSaveable { mutableStateOf(initialElement) }
+    var compareNumA by rememberSaveable { mutableIntStateOf(initialPair.first) }
+    var compareNumB by rememberSaveable { mutableIntStateOf(initialPair.second) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedState by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    var showLaunchIntro by rememberSaveable { mutableStateOf(true) }
+    var animateEntrance by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(isDark) {
         onDarkThemeChanged(isDark)
     }
 
-    var currentTab by rememberSaveable { mutableStateOf(AppTab.TABLE) }
-    var selectedElementNumber by rememberSaveable { mutableStateOf<Int?>(null) }
-    var compareNumA by rememberSaveable { mutableIntStateOf(11) } // Sodium
-    var compareNumB by rememberSaveable { mutableIntStateOf(17) } // Chlorine
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedState by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
-    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
-    var animateEntrance by rememberSaveable { mutableStateOf(true) }
-
-    // Subtle whole-app launch entrance animation
-    val appIntroProgress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        appIntroProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+    LaunchedEffect(currentTab, selectedElementNumber, compareNumA, compareNumB) {
+        ElementRepository.saveLastSession(
+            context = context,
+            tab = currentTab,
+            elementNumber = selectedElementNumber,
+            compareA = compareNumA,
+            compareB = compareNumB,
         )
-        animateEntrance = false
+    }
+
+    LaunchedEffect(showLaunchIntro) {
+        if (!showLaunchIntro && animateEntrance) {
+            delay(850L)
+            animateEntrance = false
+        }
     }
 
     val ui = bundle.ui[lang] ?: bundle.ui["en"]!!
@@ -165,15 +201,21 @@ fun PeriodicTableApp(
             .toSet()
     }
 
-    // Native Android Back Button: closes dialogs -> element detail -> secondary tabs -> finally exits app
+    // Native Android Back Button: Settings -> Element Detail -> Secondary Tabs -> Exit App
     BackHandler(
-        enabled = showLanguageDialog || selectedElement != null || currentTab != AppTab.TABLE
+        enabled = showSettings || selectedElement != null || currentTab != AppTab.TABLE
     ) {
         when {
-            showLanguageDialog -> showLanguageDialog = false
+            showSettings -> showSettings = false
             selectedElement != null -> selectedElementNumber = null
             currentTab != AppTab.TABLE -> currentTab = AppTab.TABLE
         }
+    }
+
+    val activeScreen = when {
+        showSettings -> RootOverlay.SETTINGS
+        selectedElement != null -> RootOverlay.DETAIL
+        else -> RootOverlay.MAIN
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -182,27 +224,19 @@ fun PeriodicTableApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .graphicsLayer {
-                        val p = appIntroProgress.value
-                        alpha = p
-                        translationY = (1f - p) * 28f
-                        val scale = 0.97f + (0.03f * p)
-                        scaleX = scale
-                        scaleY = scale
-                    }
             ) {
                 AnimatedContent(
-                    targetState = selectedElement,
+                    targetState = activeScreen,
                     transitionSpec = {
-                        if (targetState != null && initialState == null) {
-                            (slideInHorizontally(tween(260)) { fullWidth ->
+                        if (targetState != RootOverlay.MAIN && initialState == RootOverlay.MAIN) {
+                            (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { fullWidth ->
                                 if (isRtl) -fullWidth / 4 else fullWidth / 4
                             } + fadeIn(tween(220)))
                                 .togetherWith(fadeOut(tween(180)))
-                        } else if (targetState == null && initialState != null) {
+                        } else if (targetState == RootOverlay.MAIN && initialState != RootOverlay.MAIN) {
                             fadeIn(tween(220))
                                 .togetherWith(
-                                    slideOutHorizontally(tween(220)) { fullWidth ->
+                                    slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { fullWidth ->
                                         if (isRtl) -fullWidth / 4 else fullWidth / 4
                                     } + fadeOut(tween(180))
                                 )
@@ -211,215 +245,228 @@ fun PeriodicTableApp(
                         }
                     },
                     label = "rootScreenTransition",
-                ) { detailEl ->
-                    if (detailEl != null) {
-                        ElementDetailScreen(
-                            element = detailEl,
-                            lang = lang,
-                            isRtl = isRtl,
-                            isDark = isDark,
-                            ui = ui,
-                            categories = bundle.categories,
-                            states = bundle.states,
-                            onBack = { selectedElementNumber = null },
-                            onNavigate = { targetNum -> selectedElementNumber = targetNum },
-                            onCompareElement = { el ->
-                                compareNumA = el.number
-                                if (compareNumB == el.number) {
-                                    compareNumB = if (el.number < 118) el.number + 1 else 1
-                                }
-                                selectedElementNumber = null
-                                currentTab = AppTab.COMPARE
-                            },
-                        )
-                    } else {
-                        Scaffold(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            topBar = {
-                                TopAppBar(
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                    ),
-                                    navigationIcon = {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(start = 12.dp, end = 6.dp)
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Science,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                ) { screen ->
+                    when (screen) {
+                        RootOverlay.SETTINGS -> {
+                            SettingsScreen(
+                                lang = lang,
+                                isDark = isDark,
+                                ui = ui,
+                                languages = bundle.languages,
+                                startupDestination = startupDestination,
+                                navBarPosition = navBarPosition,
+                                onBack = { showSettings = false },
+                                onSelectDarkMode = { dark ->
+                                    isDark = dark
+                                    ElementRepository.saveDarkMode(context, dark)
+                                },
+                                onSelectLanguage = { chosenCode ->
+                                    lang = chosenCode
+                                    ElementRepository.saveLanguage(context, chosenCode)
+                                },
+                                onSelectStartupDestination = { dest ->
+                                    startupDestination = dest
+                                    ElementRepository.saveStartupDestination(context, dest)
+                                },
+                                onSelectNavBarPosition = { pos ->
+                                    navBarPosition = pos
+                                    ElementRepository.saveNavBarPosition(context, pos)
+                                },
+                            )
+                        }
+
+                        RootOverlay.DETAIL -> {
+                            val detailEl = selectedElement
+                            if (detailEl != null) {
+                                ElementDetailScreen(
+                                    element = detailEl,
+                                    lang = lang,
+                                    isRtl = isRtl,
+                                    isDark = isDark,
+                                    ui = ui,
+                                    categories = bundle.categories,
+                                    states = bundle.states,
+                                    onBack = { selectedElementNumber = null },
+                                    onNavigate = { targetNum -> selectedElementNumber = targetNum },
+                                    onCompareElement = { el ->
+                                        compareNumA = el.number
+                                        if (compareNumB == el.number) {
+                                            compareNumB = if (el.number < 118) el.number + 1 else 1
                                         }
-                                    },
-                                    title = {
-                                        Column {
-                                            Text(
-                                                text = ui.appTitle,
-                                                fontSize = 17.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = ui.appSubtitle,
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    },
-                                    actions = {
-                                        TextButton(onClick = { showLanguageDialog = true }) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Language,
-                                                contentDescription = ui.languageLabel,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Text(
-                                                text = " ${currentLanguageOption.shortCode}",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = FontFamily.Monospace,
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                val nextDark = !isDark
-                                                isDark = nextDark
-                                                ElementRepository.saveDarkMode(context, nextDark)
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                                contentDescription = if (isDark) ui.lightMode else ui.darkMode,
-                                            )
-                                        }
+                                        selectedElementNumber = null
+                                        currentTab = AppTab.COMPARE
                                     },
                                 )
-                            },
-                            bottomBar = {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
+                            }
+                        }
+
+                        RootOverlay.MAIN -> {
+                            Scaffold(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                topBar = {
+                                    TopAppBar(
+                                        colors = TopAppBarDefaults.topAppBarColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                        ),
+                                        navigationIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(start = 12.dp, end = 6.dp)
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Science,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        },
+                                        title = {
+                                            Column {
+                                                Text(
+                                                    text = ui.appTitle,
+                                                    fontSize = 17.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = ui.appSubtitle,
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        },
+                                        actions = {
+                                            IconButton(onClick = { showSettings = true }) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Settings,
+                                                    contentDescription = "Settings",
+                                                )
+                                            }
+                                        },
+                                    )
+                                },
+                                bottomBar = {
+                                    if (navBarPosition == NavBarPosition.BOTTOM) {
+                                        BottomNavBar(
+                                            currentTab = currentTab,
+                                            ui = ui,
+                                            onSelectTab = { currentTab = it },
+                                        )
+                                    }
+                                },
+                            ) { innerPadding ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding),
                                 ) {
-                                    NavigationBarItem(
-                                        selected = currentTab == AppTab.TABLE,
-                                        onClick = { currentTab = AppTab.TABLE },
-                                        icon = {
-                                            Icon(
-                                                imageVector = Icons.Filled.TableChart,
-                                                contentDescription = ui.tableView,
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = ui.tableView,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentTab == AppTab.CARDS,
-                                        onClick = { currentTab = AppTab.CARDS },
-                                        icon = {
-                                            Icon(
-                                                imageVector = Icons.Filled.GridView,
-                                                contentDescription = ui.gridView,
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = ui.gridView,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                    )
-                                    NavigationBarItem(
-                                        selected = currentTab == AppTab.COMPARE,
-                                        onClick = { currentTab = AppTab.COMPARE },
-                                        icon = {
-                                            Icon(
-                                                imageVector = Icons.Filled.CompareArrows,
-                                                contentDescription = ui.compareView,
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = ui.compareView,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                    )
-                                }
-                            },
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                            ) {
-                                AnimatedContent(
-                                    targetState = currentTab,
-                                    transitionSpec = {
-                                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                                    },
-                                    label = "tabTransition",
-                                ) { tab ->
-                                    when (tab) {
-                                        AppTab.TABLE, AppTab.CARDS -> {
-                                            PeriodicTableScreen(
-                                                elements = bundle.elements,
-                                                matchedNumbers = matchedNumbers,
-                                                selectedElement = selectedElement,
-                                                lang = lang,
-                                                isDark = isDark,
-                                                ui = ui,
-                                                categories = bundle.categories,
-                                                states = bundle.states,
-                                                searchQuery = searchQuery,
-                                                onSearchChange = { searchQuery = it },
-                                                selectedState = selectedState,
-                                                onStateChange = { selectedState = it },
-                                                selectedCategory = selectedCategory,
-                                                onCategoryChange = { selectedCategory = it },
-                                                onClearFilters = {
-                                                    searchQuery = ""
-                                                    selectedState = null
-                                                    selectedCategory = null
-                                                },
-                                                viewMode = tab,
-                                                animateEntrance = animateEntrance,
-                                                onSelectElement = { el -> selectedElementNumber = el.number },
-                                            )
-                                        }
-                                        AppTab.COMPARE -> {
-                                            CompareScreen(
-                                                elements = bundle.elements,
-                                                elementA = compareElementA,
-                                                elementB = compareElementB,
-                                                lang = lang,
-                                                isDark = isDark,
-                                                ui = ui,
-                                                categories = bundle.categories,
-                                                states = bundle.states,
-                                                onChangeA = { el -> compareNumA = el.number },
-                                                onChangeB = { el -> compareNumB = el.number },
-                                                onSwap = {
-                                                    val tmp = compareNumA
-                                                    compareNumA = compareNumB
-                                                    compareNumB = tmp
-                                                },
-                                                onInspectElement = { el -> selectedElementNumber = el.number },
-                                            )
+                                    if (navBarPosition == NavBarPosition.TOP) {
+                                        TopNavTabBar(
+                                            currentTab = currentTab,
+                                            ui = ui,
+                                            onSelectTab = { currentTab = it },
+                                        )
+                                    }
+
+                                    // Use explicit LTR outer row for physical Left/Right rail placement
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                        ) {
+                                            if (navBarPosition == NavBarPosition.LEFT) {
+                                                SideNavRail(
+                                                    currentTab = currentTab,
+                                                    ui = ui,
+                                                    outerDirection = layoutDirection,
+                                                    onSelectTab = { currentTab = it },
+                                                )
+                                                VerticalDivider(color = MaterialTheme.colorScheme.outline)
+                                            }
+
+                                            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight(),
+                                                ) {
+                                                    AnimatedContent(
+                                                        targetState = currentTab,
+                                                        transitionSpec = {
+                                                            fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                                        },
+                                                        label = "tabTransition",
+                                                    ) { tab ->
+                                                        when (tab) {
+                                                            AppTab.TABLE, AppTab.CARDS -> {
+                                                                PeriodicTableScreen(
+                                                                    elements = bundle.elements,
+                                                                    matchedNumbers = matchedNumbers,
+                                                                    selectedElement = selectedElement,
+                                                                    lang = lang,
+                                                                    isDark = isDark,
+                                                                    ui = ui,
+                                                                    categories = bundle.categories,
+                                                                    states = bundle.states,
+                                                                    searchQuery = searchQuery,
+                                                                    onSearchChange = { searchQuery = it },
+                                                                    selectedState = selectedState,
+                                                                    onStateChange = { selectedState = it },
+                                                                    selectedCategory = selectedCategory,
+                                                                    onCategoryChange = { selectedCategory = it },
+                                                                    onClearFilters = {
+                                                                        searchQuery = ""
+                                                                        selectedState = null
+                                                                        selectedCategory = null
+                                                                    },
+                                                                    viewMode = tab,
+                                                                    animateEntrance = animateEntrance && !showLaunchIntro,
+                                                                    onSelectElement = { el -> selectedElementNumber = el.number },
+                                                                )
+                                                            }
+                                                            AppTab.COMPARE -> {
+                                                                CompareScreen(
+                                                                    elements = bundle.elements,
+                                                                    elementA = compareElementA,
+                                                                    elementB = compareElementB,
+                                                                    lang = lang,
+                                                                    isDark = isDark,
+                                                                    ui = ui,
+                                                                    categories = bundle.categories,
+                                                                    states = bundle.states,
+                                                                    onChangeA = { el -> compareNumA = el.number },
+                                                                    onChangeB = { el -> compareNumB = el.number },
+                                                                    onSwap = {
+                                                                        val tmp = compareNumA
+                                                                        compareNumA = compareNumB
+                                                                        compareNumB = tmp
+                                                                    },
+                                                                    onInspectElement = { el -> selectedElementNumber = el.number },
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            if (navBarPosition == NavBarPosition.RIGHT) {
+                                                VerticalDivider(color = MaterialTheme.colorScheme.outline)
+                                                SideNavRail(
+                                                    currentTab = currentTab,
+                                                    ui = ui,
+                                                    outerDirection = layoutDirection,
+                                                    onSelectTab = { currentTab = it },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -427,122 +474,147 @@ fun PeriodicTableApp(
                         }
                     }
                 }
-            }
 
-            if (showLanguageDialog) {
-                LanguagePickerDialog(
-                    languages = bundle.languages,
-                    selectedCode = lang,
-                    title = ui.languageLabel,
-                    closeLabel = ui.close,
-                    onSelect = { chosenCode ->
-                        lang = chosenCode
-                        ElementRepository.saveLanguage(context, chosenCode)
-                        showLanguageDialog = false
-                    },
-                    onDismiss = { showLanguageDialog = false },
-                )
+                if (showLaunchIntro) {
+                    LaunchIntroOverlay(
+                        title = ui.appTitle,
+                        subtitle = ui.appSubtitle,
+                        isDark = isDark,
+                        onFinished = { showLaunchIntro = false },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun LanguagePickerDialog(
-    languages: List<LanguageOption>,
-    selectedCode: String,
-    title: String,
-    closeLabel: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
+private fun BottomNavBar(
+    currentTab: AppTab,
+    ui: UiStrings,
+    onSelectTab: (AppTab) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        NavigationBarItem(
+            selected = currentTab == AppTab.TABLE,
+            onClick = { onSelectTab(AppTab.TABLE) },
+            icon = { Icon(Icons.Filled.TableChart, contentDescription = ui.tableView) },
+            label = { Text(ui.tableView, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+        NavigationBarItem(
+            selected = currentTab == AppTab.CARDS,
+            onClick = { onSelectTab(AppTab.CARDS) },
+            icon = { Icon(Icons.Filled.GridView, contentDescription = ui.gridView) },
+            label = { Text(ui.gridView, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+        NavigationBarItem(
+            selected = currentTab == AppTab.COMPARE,
+            onClick = { onSelectTab(AppTab.COMPARE) },
+            icon = { Icon(Icons.Filled.CompareArrows, contentDescription = ui.compareView) },
+            label = { Text(ui.compareView, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+    }
+}
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(languages, key = { it.code }) { option ->
-                        val isSelected = option.code == selectedCode
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                            } else {
-                                Color.Transparent
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelect(option.code) },
+@Composable
+private fun TopNavTabBar(
+    currentTab: AppTab,
+    ui: UiStrings,
+    onSelectTab: (AppTab) -> Unit,
+) {
+    val items = listOf(
+        Triple(AppTab.TABLE, ui.tableView, Icons.Filled.TableChart),
+        Triple(AppTab.CARDS, ui.gridView, Icons.Filled.GridView),
+        Triple(AppTab.COMPARE, ui.compareView, Icons.Filled.CompareArrows),
+    )
+
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items.forEach { (tab, label, icon) ->
+                    val active = currentTab == tab
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectTab(tab) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        text = option.shortCode,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = option.nativeName,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (active) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = " $label",
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(closeLabel)
-                    }
-                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun SideNavRail(
+    currentTab: AppTab,
+    ui: UiStrings,
+    outerDirection: LayoutDirection,
+    onSelectTab: (AppTab) -> Unit,
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides outerDirection) {
+        NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            NavigationRailItem(
+                selected = currentTab == AppTab.TABLE,
+                onClick = { onSelectTab(AppTab.TABLE) },
+                icon = { Icon(Icons.Filled.TableChart, contentDescription = ui.tableView) },
+                label = { Text(ui.tableView, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+            NavigationRailItem(
+                selected = currentTab == AppTab.CARDS,
+                onClick = { onSelectTab(AppTab.CARDS) },
+                icon = { Icon(Icons.Filled.GridView, contentDescription = ui.gridView) },
+                label = { Text(ui.gridView, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+            NavigationRailItem(
+                selected = currentTab == AppTab.COMPARE,
+                onClick = { onSelectTab(AppTab.COMPARE) },
+                icon = { Icon(Icons.Filled.CompareArrows, contentDescription = ui.compareView) },
+                label = { Text(ui.compareView, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
         }
     }
 }

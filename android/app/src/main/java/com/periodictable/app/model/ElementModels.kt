@@ -6,6 +6,30 @@ enum class AppTab {
     COMPARE,
 }
 
+enum class StartupDestination(val key: String) {
+    TABLE("table"),
+    CARDS("cards"),
+    COMPARE("compare"),
+    RESUME_LAST("resume_last");
+
+    companion object {
+        fun fromKey(key: String?): StartupDestination =
+            entries.find { it.key == key } ?: TABLE
+    }
+}
+
+enum class NavBarPosition(val key: String) {
+    BOTTOM("bottom"),
+    TOP("top"),
+    LEFT("left"),
+    RIGHT("right");
+
+    companion object {
+        fun fromKey(key: String?): NavBarPosition =
+            entries.find { it.key == key } ?: BOTTOM
+    }
+}
+
 data class LanguageOption(
     val code: String,
     val nativeName: String,

@@ -3,11 +3,14 @@ package com.periodictable.app.data
 import android.content.Context
 import android.content.res.Configuration
 import androidx.core.os.ConfigurationCompat
+import com.periodictable.app.model.AppTab
 import com.periodictable.app.model.ElementData
 import com.periodictable.app.model.LanguageOption
 import com.periodictable.app.model.LocalizedCompound
 import com.periodictable.app.model.LocalizedElement
+import com.periodictable.app.model.NavBarPosition
 import com.periodictable.app.model.PeriodicBundle
+import com.periodictable.app.model.StartupDestination
 import com.periodictable.app.model.StateLocale
 import com.periodictable.app.model.UiStrings
 import org.json.JSONArray
@@ -18,6 +21,12 @@ object ElementRepository {
     private const val PREFS_NAME = "pt_prefs"
     private const val KEY_LANG = "pt_lang"
     private const val KEY_THEME = "pt_theme"
+    private const val KEY_STARTUP_DEST = "pt_startup_dest"
+    private const val KEY_NAV_POS = "pt_nav_pos"
+    private const val KEY_LAST_TAB = "pt_last_tab"
+    private const val KEY_LAST_ELEMENT = "pt_last_element"
+    private const val KEY_COMPARE_A = "pt_compare_a"
+    private const val KEY_COMPARE_B = "pt_compare_b"
 
     @Volatile
     private var cachedBundle: PeriodicBundle? = null
@@ -79,6 +88,65 @@ object ElementRepository {
             .edit()
             .putString(KEY_THEME, if (isDark) "dark" else "light")
             .apply()
+    }
+
+    fun getStartupDestination(context: Context): StartupDestination {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return StartupDestination.fromKey(prefs.getString(KEY_STARTUP_DEST, null))
+    }
+
+    fun saveStartupDestination(context: Context, dest: StartupDestination) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_STARTUP_DEST, dest.key)
+            .apply()
+    }
+
+    fun getNavBarPosition(context: Context): NavBarPosition {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return NavBarPosition.fromKey(prefs.getString(KEY_NAV_POS, null))
+    }
+
+    fun saveNavBarPosition(context: Context, pos: NavBarPosition) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_NAV_POS, pos.key)
+            .apply()
+    }
+
+    fun saveLastSession(
+        context: Context,
+        tab: AppTab,
+        elementNumber: Int?,
+        compareA: Int,
+        compareB: Int,
+    ) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_TAB, tab.name)
+            .putInt(KEY_LAST_ELEMENT, elementNumber ?: -1)
+            .putInt(KEY_COMPARE_A, compareA)
+            .putInt(KEY_COMPARE_B, compareB)
+            .apply()
+    }
+
+    fun getLastTab(context: Context): AppTab {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_LAST_TAB, null)
+        return AppTab.entries.find { it.name == raw } ?: AppTab.TABLE
+    }
+
+    fun getLastElementNumber(context: Context): Int? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val num = prefs.getInt(KEY_LAST_ELEMENT, -1)
+        return if (num in 1..118) num else null
+    }
+
+    fun getLastComparePair(context: Context): Pair<Int, Int> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val a = prefs.getInt(KEY_COMPARE_A, 11).coerceIn(1, 118)
+        val b = prefs.getInt(KEY_COMPARE_B, 17).coerceIn(1, 118)
+        return a to b
     }
 
     fun detectDeviceLanguage(context: Context, supportedCodes: Set<String>): String {
