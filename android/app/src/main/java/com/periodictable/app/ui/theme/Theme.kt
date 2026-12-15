@@ -69,47 +69,47 @@ val STATE_ORDER = listOf("solid", "liquid", "gas")
 fun categoryPalette(category: String, isDark: Boolean): CategoryPalette {
     return when (category) {
         "alkali-metal" -> if (isDark) {
-            CategoryPalette(Color(0xFF4C0519), Color(0xFF9F1239), Color(0xFFFFE4E6), Color(0xFFF43F5E))
+            CategoryPalette(Color(0xFF280914), Color(0xFF6E1733), Color(0xFFFFE4E6), Color(0xFFF43F5E))
         } else {
             CategoryPalette(Color(0xFFFFF1F2), Color(0xFFFECDD3), Color(0xFF4C0519), Color(0xFFF43F5E))
         }
         "alkaline-earth" -> if (isDark) {
-            CategoryPalette(Color(0xFF451A03), Color(0xFF92400E), Color(0xFFFEF3C7), Color(0xFFF59E0B))
+            CategoryPalette(Color(0xFF261209), Color(0xFF6B3412), Color(0xFFFEF3C7), Color(0xFFF59E0B))
         } else {
             CategoryPalette(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFF451A03), Color(0xFFF59E0B))
         }
         "transition-metal" -> if (isDark) {
-            CategoryPalette(Color(0xFF082F49), Color(0xFF075985), Color(0xFFE0F2FE), Color(0xFF0EA5E9))
+            CategoryPalette(Color(0xFF081C2E), Color(0xFF0E4A6E), Color(0xFFE0F2FE), Color(0xFF0EA5E9))
         } else {
             CategoryPalette(Color(0xFFF0F9FF), Color(0xFFBAE6FD), Color(0xFF082F49), Color(0xFF0EA5E9))
         }
         "post-transition" -> if (isDark) {
-            CategoryPalette(Color(0xFF042F2E), Color(0xFF115E59), Color(0xFFCCFBF1), Color(0xFF14B8A6))
+            CategoryPalette(Color(0xFF071E20), Color(0xFF115E59), Color(0xFFCCFBF1), Color(0xFF14B8A6))
         } else {
             CategoryPalette(Color(0xFFF0FDFA), Color(0xFF99F6E4), Color(0xFF042F2E), Color(0xFF14B8A6))
         }
         "metalloid" -> if (isDark) {
-            CategoryPalette(Color(0xFF022C22), Color(0xFF065F46), Color(0xFFD1FAE5), Color(0xFF10B981))
+            CategoryPalette(Color(0xFF061D1A), Color(0xFF065F46), Color(0xFFD1FAE5), Color(0xFF10B981))
         } else {
             CategoryPalette(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF022C22), Color(0xFF10B981))
         }
         "reactive-nonmetal" -> if (isDark) {
-            CategoryPalette(Color(0xFF1E1B4B), Color(0xFF3730A3), Color(0xFFE0E7FF), Color(0xFF6366F1))
+            CategoryPalette(Color(0xFF121530), Color(0xFF33317A), Color(0xFFE0E7FF), Color(0xFF6366F1))
         } else {
             CategoryPalette(Color(0xFFEEF2FF), Color(0xFFC7D2FE), Color(0xFF1E1B4B), Color(0xFF6366F1))
         }
         "noble-gas" -> if (isDark) {
-            CategoryPalette(Color(0xFF2E1065), Color(0xFF5B21B6), Color(0xFFEDE9FE), Color(0xFF8B5CF6))
+            CategoryPalette(Color(0xFF1B0E35), Color(0xFF4C228F), Color(0xFFEDE9FE), Color(0xFF8B5CF6))
         } else {
             CategoryPalette(Color(0xFFF5F3FF), Color(0xFFDDD6FE), Color(0xFF2E1065), Color(0xFF8B5CF6))
         }
         "lanthanide" -> if (isDark) {
-            CategoryPalette(Color(0xFF431407), Color(0xFF9A3412), Color(0xFFFFEDD5), Color(0xFFF97316))
+            CategoryPalette(Color(0xFF271109), Color(0xFF752A11), Color(0xFFFFEDD5), Color(0xFFF97316))
         } else {
             CategoryPalette(Color(0xFFFFF7ED), Color(0xFFFED7AA), Color(0xFF431407), Color(0xFFF97316))
         }
         else -> if (isDark) { // actinide
-            CategoryPalette(Color(0xFF4A044E), Color(0xFF86198F), Color(0xFFFAE8FF), Color(0xFFD946EF))
+            CategoryPalette(Color(0xFF28092E), Color(0xFF6A1974), Color(0xFFFAE8FF), Color(0xFFD946EF))
         } else {
             CategoryPalette(Color(0xFFFDF4FF), Color(0xFFF5D0FE), Color(0xFF4A044E), Color(0xFFD946EF))
         }

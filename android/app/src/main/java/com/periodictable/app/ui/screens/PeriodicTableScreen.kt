@@ -10,35 +10,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,15 +46,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +75,7 @@ import com.periodictable.app.ui.theme.stateAccentColor
 import com.periodictable.app.ui.theme.stateIcon
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodicTableScreen(
     elements: List<ElementData>,
@@ -106,183 +106,41 @@ fun PeriodicTableScreen(
         CATEGORY_ORDER.associateWith { cat -> elements.count { it.category == cat } }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        // Search & Filter Bar
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            text = ui.searchPlaceholder,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = 13.sp,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = ui.clearFilters,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                // State Filter Chips
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedState == null,
-                            onClick = { onStateChange(null) },
-                            label = { Text("${ui.allStates} (${elements.size})", fontSize = 12.sp) },
-                        )
-                    }
-                    items(STATE_ORDER) { st ->
-                        val stateName = states[st]?.names?.get(lang)
-                            ?: states[st]?.names?.get("en")
-                            ?: st
-                        val count = stateCounts[st] ?: 0
-                        val icon = stateIcon(st)
-                        val iconTint = stateAccentColor(st, isDark)
-                        FilterChip(
-                            selected = selectedState == st,
-                            onClick = {
-                                onStateChange(if (selectedState == st) null else st)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            },
-                            label = { Text("$stateName ($count)", fontSize = 12.sp) },
-                        )
-                    }
-                }
-
-                // Category Filter Chips
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { onCategoryChange(null) },
-                            label = { Text(ui.allCategories, fontSize = 12.sp) },
-                        )
-                    }
-                    items(CATEGORY_ORDER) { cat ->
-                        val catName = categories[cat]?.get(lang)
-                            ?: categories[cat]?.get("en")
-                            ?: cat
-                        val palette = categoryPalette(cat, isDark)
-                        val count = categoryCounts[cat] ?: 0
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = {
-                                onCategoryChange(if (selectedCategory == cat) null else cat)
-                            },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(palette.swatch)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = palette.container,
-                                selectedLabelColor = palette.content,
-                            ),
-                            label = { Text("$catName ($count)", fontSize = 12.sp) },
-                        )
-                    }
-                }
-
-                // Status & Reset Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${ui.showingCount} ${matchedNumbers.size} ${ui.ofElements} ${elements.size} · ${ui.roomTempNote}",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (hasActiveFilter) {
-                        TextButton(
-                            onClick = onClearFilters,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(ui.clearFilters, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
+    if (viewMode == AppTab.CARDS) {
+        val matchedElements = remember(elements, matchedNumbers) {
+            elements.filter { matchedNumbers.contains(it.number) }
         }
 
-        // Main Body: 18-Column Table OR Index Cards
-        if (viewMode == AppTab.CARDS) {
-            val matchedElements = remember(elements, matchedNumbers) {
-                elements.filter { matchedNumbers.contains(it.number) }
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            FilterToolbar(
+                elementsCount = elements.size,
+                matchedCount = matchedNumbers.size,
+                lang = lang,
+                isDark = isDark,
+                ui = ui,
+                categories = categories,
+                states = states,
+                stateCounts = stateCounts,
+                categoryCounts = categoryCounts,
+                searchQuery = searchQuery,
+                onSearchChange = onSearchChange,
+                selectedState = selectedState,
+                onStateChange = onStateChange,
+                selectedCategory = selectedCategory,
+                onCategoryChange = onCategoryChange,
+                hasActiveFilter = hasActiveFilter,
+                onClearFilters = onClearFilters,
+            )
 
             if (matchedElements.isEmpty()) {
                 EmptyFilterState(ui = ui, onClearFilters = onClearFilters)
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 166.dp),
+                    columns = GridCells.Adaptive(minSize = 172.dp),
                     contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -300,26 +158,331 @@ fun PeriodicTableScreen(
                             states = states,
                             isSelected = selectedElement?.number == el.number,
                             animateEntrance = animateEntrance,
-                            enterDelayMs = (index.coerceAtMost(16)) * 16L,
+                            enterDelayMs = (index.coerceAtMost(16)) * 14L,
                             onClick = { onSelectElement(el) },
                         )
                     }
                 }
             }
-        } else {
-            PeriodicTableMatrix(
-                elements = elements,
-                matchedNumbers = matchedNumbers,
-                selectedElement = selectedElement,
-                lang = lang,
-                isDark = isDark,
-                ui = ui,
-                animateEntrance = animateEntrance,
-                onSelectElement = onSelectElement,
-                onSelectCategory = { cat ->
-                    onCategoryChange(if (selectedCategory == cat) null else cat)
+        }
+        return
+    }
+
+    // Standard Periodic Table View: toolbar scrolls smoothly with the periodic table
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding(),
+    ) {
+        FilterToolbar(
+            elementsCount = elements.size,
+            matchedCount = matchedNumbers.size,
+            lang = lang,
+            isDark = isDark,
+            ui = ui,
+            categories = categories,
+            states = states,
+            stateCounts = stateCounts,
+            categoryCounts = categoryCounts,
+            searchQuery = searchQuery,
+            onSearchChange = onSearchChange,
+            selectedState = selectedState,
+            onStateChange = onStateChange,
+            selectedCategory = selectedCategory,
+            onCategoryChange = onCategoryChange,
+            hasActiveFilter = hasActiveFilter,
+            onClearFilters = onClearFilters,
+        )
+
+        PeriodicTableMatrix(
+            elements = elements,
+            matchedNumbers = matchedNumbers,
+            selectedElement = selectedElement,
+            lang = lang,
+            isDark = isDark,
+            ui = ui,
+            states = states,
+            animateEntrance = animateEntrance,
+            onSelectElement = onSelectElement,
+            onSelectCategory = { cat ->
+                onCategoryChange(if (selectedCategory == cat) null else cat)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterToolbar(
+    elementsCount: Int,
+    matchedCount: Int,
+    lang: String,
+    isDark: Boolean,
+    ui: UiStrings,
+    categories: Map<String, Map<String, String>>,
+    states: Map<String, StateLocale>,
+    stateCounts: Map<String, Int>,
+    categoryCounts: Map<String, Int>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    selectedState: String?,
+    onStateChange: (String?) -> Unit,
+    selectedCategory: String?,
+    onCategoryChange: (String?) -> Unit,
+    hasActiveFilter: Boolean,
+    onClearFilters: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Slim Search Input matching original UI
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .weight(1f, fill = true)
+                    .height(40.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = ui.searchPlaceholder,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = ui.clearFilters,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { onSearchChange("") },
+                        )
+                    }
+                }
+            }
+
+            // Segmented State Selector matching original UI
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val allSelected = selectedState == null
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (allSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onStateChange(null) },
+                    ) {
+                        Text(
+                            text = ui.allStates,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (allSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+
+                    STATE_ORDER.forEach { st ->
+                        val active = selectedState == st
+                        val stateName = states[st]?.names?.get(lang)
+                            ?: states[st]?.names?.get("en")
+                            ?: st
+                        val count = stateCounts[st] ?: 0
+                        val icon = stateIcon(st)
+                        val iconTint = stateAccentColor(st, isDark)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onStateChange(if (active) null else st) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "$stateName $count",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (active) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Category Legend Pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val allCatsSelected = selectedCategory == null
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = if (allCatsSelected) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.surface
                 },
+                border = BorderStroke(
+                    1.dp,
+                    if (allCatsSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable { onCategoryChange(null) },
+            ) {
+                Text(
+                    text = ui.allCategories,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (allCatsSelected) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+
+            CATEGORY_ORDER.forEach { cat ->
+                val active = selectedCategory == cat
+                val palette = categoryPalette(cat, isDark)
+                val catName = categories[cat]?.get(lang)
+                    ?: categories[cat]?.get("en")
+                    ?: cat
+                val count = categoryCounts[cat] ?: 0
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (active) palette.container else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, if (active) palette.border else MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { onCategoryChange(if (active) null else cat) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(palette.swatch)
+                        )
+                        Text(
+                            text = "$catName $count",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (active) palette.content else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Metadata Status & Reset Row matching "Showing 118 of 118 elements · State at 25 °C (298 K)"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${ui.showingCount} $matchedCount ${ui.ofElements} $elementsCount · ${ui.roomTempNote}",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (hasActiveFilter) {
+                TextButton(
+                    onClick = onClearFilters,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(ui.clearFilters, fontSize = 11.5.sp)
+                }
+            }
         }
     }
 }
@@ -374,212 +537,218 @@ private fun PeriodicTableMatrix(
     lang: String,
     isDark: Boolean,
     ui: UiStrings,
+    states: Map<String, StateLocale>,
     animateEntrance: Boolean,
     onSelectElement: (ElementData) -> Unit,
     onSelectCategory: (String) -> Unit,
 ) {
     val outerDir = LocalLayoutDirection.current
     val horizontalScroll = rememberScrollState()
-    val verticalScroll = rememberScrollState()
 
     val elementByPos = remember(elements) {
         elements.associateBy { it.gridRow to it.gridCol }
     }
 
-    val periodAxisWidth: Dp = 26.dp
-    val cellWidth: Dp = 62.dp
-    val cellHeight: Dp = 70.dp
-    val gap: Dp = 5.dp
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val periodAxisWidth: Dp = 24.dp
+        val gap: Dp = 5.dp
+        val horizontalPadding: Dp = 12.dp
+        val fitCellWidth = (maxWidth - (horizontalPadding * 2) - periodAxisWidth - (gap * 18)) / 18f
+        val cellWidth: Dp = fitCellWidth.coerceAtLeast(62.dp)
+        val cellHeight: Dp = (cellWidth * 1.12f).coerceIn(72.dp, 86.dp)
 
-    // 18-column matrix must always stay left-to-right for IUPAC periodic alignment
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .horizontalScroll(horizontalScroll)
-                .verticalScroll(verticalScroll)
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                // Group Header Row (1..18)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Spacer(modifier = Modifier.width(periodAxisWidth))
-                    for (g in 1..18) {
-                        Text(
-                            text = g.toString(),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.width(cellWidth),
-                        )
-                    }
-                }
-
-                // Periods 1..7
-                for (row in 1..7) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(horizontalScroll)
+                    .padding(horizontal = horizontalPadding, vertical = 6.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    // Group Header Row (1..18)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Period Axis Label
-                        Box(
-                            modifier = Modifier
-                                .width(periodAxisWidth)
-                                .height(cellHeight),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        Spacer(modifier = Modifier.width(periodAxisWidth))
+                        for (g in 1..18) {
                             Text(
-                                text = row.toString(),
+                                text = g.toString(),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(cellWidth),
                             )
                         }
+                    }
 
-                        for (col in 1..18) {
-                            val el = elementByPos[row to col]
+                    // Periods 1..7
+                    for (row in 1..7) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(periodAxisWidth)
+                                    .height(cellHeight),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = row.toString(),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            for (col in 1..18) {
+                                val el = elementByPos[row to col]
+                                if (el != null) {
+                                    CompactPeriodicTile(
+                                        element = el,
+                                        lang = lang,
+                                        isDark = isDark,
+                                        states = states,
+                                        isMatched = matchedNumbers.contains(el.number),
+                                        isSelected = selectedElement?.number == el.number,
+                                        animateEntrance = animateEntrance,
+                                        enterDelayMs = ((row - 1 + col - 1) * 10L).coerceAtMost(240L),
+                                        width = cellWidth,
+                                        height = cellHeight,
+                                        onClick = { onSelectElement(el) },
+                                    )
+                                } else if (row == 6 && col == 3) {
+                                    SeriesPlaceholderMarker(
+                                        rangeLabel = "57–71",
+                                        shortLabel = ui.lanthanidesShort,
+                                        outerDir = outerDir,
+                                        isDark = isDark,
+                                        isLanthanide = true,
+                                        width = cellWidth,
+                                        height = cellHeight,
+                                        onClick = { onSelectCategory("lanthanide") },
+                                    )
+                                } else if (row == 7 && col == 3) {
+                                    SeriesPlaceholderMarker(
+                                        rangeLabel = "89–103",
+                                        shortLabel = ui.actinidesShort,
+                                        outerDir = outerDir,
+                                        isDark = isDark,
+                                        isLanthanide = false,
+                                        width = cellWidth,
+                                        height = cellHeight,
+                                        onClick = { onSelectCategory("actinide") },
+                                    )
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .width(cellWidth)
+                                            .height(cellHeight)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Row 9: Lanthanides (57–71)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val seriesLabelWidth = periodAxisWidth + gap + (cellWidth * 3) + (gap * 2)
+                        CompositionLocalProvider(LocalLayoutDirection provides outerDir) {
+                            Box(
+                                modifier = Modifier
+                                    .width(seriesLabelWidth)
+                                    .height(cellHeight)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Text(
+                                    text = ui.lanthanidesSeries,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        for (col in 4..18) {
+                            val el = elementByPos[9 to col]
                             if (el != null) {
                                 CompactPeriodicTile(
                                     element = el,
                                     lang = lang,
                                     isDark = isDark,
+                                    states = states,
                                     isMatched = matchedNumbers.contains(el.number),
                                     isSelected = selectedElement?.number == el.number,
                                     animateEntrance = animateEntrance,
-                                    enterDelayMs = ((row - 1 + col - 1) * 10L).coerceAtMost(240L),
+                                    enterDelayMs = ((8 + col - 1) * 10L).coerceAtMost(240L),
                                     width = cellWidth,
                                     height = cellHeight,
                                     onClick = { onSelectElement(el) },
                                 )
-                            } else if (row == 6 && col == 3) {
-                                SeriesPlaceholderMarker(
-                                    rangeLabel = "57–71",
-                                    shortLabel = ui.lanthanidesShort,
-                                    outerDir = outerDir,
-                                    isDark = isDark,
-                                    isLanthanide = true,
-                                    width = cellWidth,
-                                    height = cellHeight,
-                                    onClick = { onSelectCategory("lanthanide") },
-                                )
-                            } else if (row == 7 && col == 3) {
-                                SeriesPlaceholderMarker(
-                                    rangeLabel = "89–103",
-                                    shortLabel = ui.actinidesShort,
-                                    outerDir = outerDir,
-                                    isDark = isDark,
-                                    isLanthanide = false,
-                                    width = cellWidth,
-                                    height = cellHeight,
-                                    onClick = { onSelectCategory("actinide") },
-                                )
                             } else {
-                                Spacer(
-                                    modifier = Modifier
-                                        .width(cellWidth)
-                                        .height(cellHeight)
-                                )
+                                Spacer(modifier = Modifier.width(cellWidth).height(cellHeight))
                             }
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                    // Row 10: Actinides (89–103)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val seriesLabelWidth = periodAxisWidth + gap + (cellWidth * 3) + (gap * 2)
+                        CompositionLocalProvider(LocalLayoutDirection provides outerDir) {
+                            Box(
+                                modifier = Modifier
+                                    .width(seriesLabelWidth)
+                                    .height(cellHeight)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Text(
+                                    text = ui.actinidesSeries,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDark) Color(0xFFF0ABFC) else Color(0xFFA21CAF),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        for (col in 4..18) {
+                            val el = elementByPos[10 to col]
+                            if (el != null) {
+                                CompactPeriodicTile(
+                                    element = el,
+                                    lang = lang,
+                                    isDark = isDark,
+                                    states = states,
+                                    isMatched = matchedNumbers.contains(el.number),
+                                    isSelected = selectedElement?.number == el.number,
+                                    animateEntrance = animateEntrance,
+                                    enterDelayMs = ((9 + col - 1) * 10L).coerceAtMost(240L),
+                                    width = cellWidth,
+                                    height = cellHeight,
+                                    onClick = { onSelectElement(el) },
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(cellWidth).height(cellHeight))
+                            }
+                        }
+                    }
 
-                // Row 9: Lanthanides (57–71 at gridCol 4..18)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val seriesLabelWidth = periodAxisWidth + gap + (cellWidth * 3) + (gap * 2)
-                    CompositionLocalProvider(LocalLayoutDirection provides outerDir) {
-                        Box(
-                            modifier = Modifier
-                                .width(seriesLabelWidth)
-                                .height(cellHeight)
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            Text(
-                                text = ui.lanthanidesSeries,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) Color(0xFFFDBA74) else Color(0xFFC2410C),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    for (col in 4..18) {
-                        val el = elementByPos[9 to col]
-                        if (el != null) {
-                            CompactPeriodicTile(
-                                element = el,
-                                lang = lang,
-                                isDark = isDark,
-                                isMatched = matchedNumbers.contains(el.number),
-                                isSelected = selectedElement?.number == el.number,
-                                animateEntrance = animateEntrance,
-                                enterDelayMs = ((8 + col - 1) * 10L).coerceAtMost(240L),
-                                width = cellWidth,
-                                height = cellHeight,
-                                onClick = { onSelectElement(el) },
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.width(cellWidth).height(cellHeight))
-                        }
-                    }
-                }
-
-                // Row 10: Actinides (89–103 at gridCol 4..18)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val seriesLabelWidth = periodAxisWidth + gap + (cellWidth * 3) + (gap * 2)
-                    CompositionLocalProvider(LocalLayoutDirection provides outerDir) {
-                        Box(
-                            modifier = Modifier
-                                .width(seriesLabelWidth)
-                                .height(cellHeight)
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            Text(
-                                text = ui.actinidesSeries,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) Color(0xFFF0ABFC) else Color(0xFFA21CAF),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    for (col in 4..18) {
-                        val el = elementByPos[10 to col]
-                        if (el != null) {
-                            CompactPeriodicTile(
-                                element = el,
-                                lang = lang,
-                                isDark = isDark,
-                                isMatched = matchedNumbers.contains(el.number),
-                                isSelected = selectedElement?.number == el.number,
-                                animateEntrance = animateEntrance,
-                                enterDelayMs = ((9 + col - 1) * 10L).coerceAtMost(240L),
-                                width = cellWidth,
-                                height = cellHeight,
-                                onClick = { onSelectElement(el) },
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.width(cellWidth).height(cellHeight))
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
         }
@@ -591,6 +760,7 @@ private fun CompactPeriodicTile(
     element: ElementData,
     lang: String,
     isDark: Boolean,
+    states: Map<String, StateLocale>,
     isMatched: Boolean,
     isSelected: Boolean,
     animateEntrance: Boolean,
@@ -602,6 +772,9 @@ private fun CompactPeriodicTile(
     val palette = categoryPalette(element.category, isDark)
     val stateColor = stateAccentColor(element.state, isDark)
     val sIcon = stateIcon(element.state)
+    val stateShort = states[element.state]?.shorts?.get(lang)
+        ?: states[element.state]?.shorts?.get("en")
+        ?: ""
     val localName = element.displayName(lang)
 
     val progress = remember(element.number, animateEntrance) {
@@ -619,10 +792,10 @@ private fun CompactPeriodicTile(
     }
 
     val p = progress.value
-    val matchAlpha = if (isMatched) 1f else 0.24f
+    val matchAlpha = if (isMatched) 1f else 0.22f
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = palette.container,
         contentColor = palette.content,
         border = BorderStroke(
@@ -639,7 +812,7 @@ private fun CompactPeriodicTile(
                 scaleX = s
                 scaleY = s
             }
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
         Column(
@@ -648,6 +821,7 @@ private fun CompactPeriodicTile(
                 .padding(horizontal = 5.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            // 1. Atomic number + State badge (Icon + Short letter G/S/L)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -655,33 +829,64 @@ private fun CompactPeriodicTile(
             ) {
                 Text(
                     text = element.number.toString(),
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.content.copy(alpha = 0.85f),
                 )
-                Icon(
-                    imageVector = sIcon,
-                    contentDescription = null,
-                    tint = stateColor,
-                    modifier = Modifier.size(10.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(
+                        imageVector = sIcon,
+                        contentDescription = null,
+                        tint = stateColor,
+                        modifier = Modifier.size(9.dp),
+                    )
+                    if (stateShort.isNotEmpty()) {
+                        Text(
+                            text = stateShort,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = stateColor,
+                        )
+                    }
+                }
+            }
+
+            // 2. Symbol + 3. Element Name
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = element.symbol,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.content,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 19.sp,
+                )
+                Text(
+                    text = localName,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.content.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 11.sp,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
+            // 4. Atomic Mass
             Text(
-                text = element.symbol,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = palette.content,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Text(
-                text = localName,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.content.copy(alpha = 0.9f),
+                text = element.atomicMass,
+                fontSize = 8.sp,
+                fontFamily = FontFamily.Monospace,
+                color = palette.content.copy(alpha = 0.65f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -703,9 +908,9 @@ private fun SeriesPlaceholderMarker(
     onClick: () -> Unit,
 ) {
     val bg = if (isLanthanide) {
-        if (isDark) Color(0xFF431407).copy(alpha = 0.45f) else Color(0xFFFFF7ED)
+        if (isDark) Color(0xFF271109).copy(alpha = 0.65f) else Color(0xFFFFF7ED)
     } else {
-        if (isDark) Color(0xFF4A044E).copy(alpha = 0.45f) else Color(0xFFFDF4FF)
+        if (isDark) Color(0xFF28092E).copy(alpha = 0.65f) else Color(0xFFFDF4FF)
     }
     val strokeColor = if (isLanthanide) {
         if (isDark) Color(0xFF9A3412) else Color(0xFFFDBA74)
@@ -722,12 +927,12 @@ private fun SeriesPlaceholderMarker(
         modifier = Modifier
             .width(width)
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .drawBehind {
                 drawRoundRect(
                     color = strokeColor,
-                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
                     style = Stroke(
                         width = 1.2.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f),
@@ -752,13 +957,13 @@ private fun SeriesPlaceholderMarker(
             CompositionLocalProvider(LocalLayoutDirection provides outerDir) {
                 Text(
                     text = shortLabel,
-                    fontSize = 8.5.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Medium,
                     color = textColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    lineHeight = 10.sp,
+                    lineHeight = 11.sp,
                 )
             }
         }
@@ -806,10 +1011,11 @@ private fun IndexElementCard(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = palette.container,
+        contentColor = palette.content,
         border = BorderStroke(
             width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else palette.border,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -821,107 +1027,82 @@ private fun IndexElementCard(
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.container)
-                            .border(1.dp, palette.border, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = element.symbol,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = palette.content,
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "#${element.number}",
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    text = element.number.toString(),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.content.copy(alpha = 0.8f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = sIcon,
+                        contentDescription = null,
+                        tint = stateColor,
+                        modifier = Modifier.size(12.dp),
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = sIcon,
-                            contentDescription = null,
-                            tint = stateColor,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = stateLabel,
-                            fontSize = 10.sp,
-                            color = stateColor,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    Text(
+                        text = stateLabel,
+                        fontSize = 11.sp,
+                        color = stateColor,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = element.symbol,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.content,
+                    )
+                }
                 Text(
                     text = loc.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = loc.secondaryName,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.dp, Color.Transparent),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(palette.swatch)
-                    )
-                    Text(
-                        text = catLabel,
-                        fontSize = 10.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Text(
-                    text = "${element.atomicMass} u",
-                    fontSize = 10.5.sp,
+                    text = catLabel,
+                    fontSize = 11.sp,
+                    color = palette.content.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = element.atomicMass,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = palette.content.copy(alpha = 0.78f),
                 )
             }
         }

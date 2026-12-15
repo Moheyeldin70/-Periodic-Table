@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.CircularProgressIndicator
@@ -304,54 +304,46 @@ fun PeriodicTableApp(
                             Scaffold(
                                 containerColor = MaterialTheme.colorScheme.background,
                                 topBar = {
-                                    TopAppBar(
-                                        colors = TopAppBarDefaults.topAppBarColors(
-                                            containerColor = MaterialTheme.colorScheme.surface,
-                                        ),
-                                        navigationIcon = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(start = 12.dp, end = 6.dp)
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Science,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                        },
-                                        title = {
-                                            Column {
+                                    Column {
+                                        TopAppBar(
+                                            colors = TopAppBarDefaults.topAppBarColors(
+                                                containerColor = MaterialTheme.colorScheme.surface,
+                                            ),
+                                            title = {
                                                 Text(
                                                     text = ui.appTitle,
-                                                    fontSize = 17.sp,
+                                                    fontSize = 18.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                Text(
-                                                    text = ui.appSubtitle,
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        },
-                                        actions = {
-                                            IconButton(onClick = { showSettings = true }) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Settings,
-                                                    contentDescription = "Settings",
-                                                )
-                                            }
-                                        },
-                                    )
+                                            },
+                                            actions = {
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                    modifier = Modifier
+                                                        .padding(end = 10.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable { showSettings = true },
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier.size(38.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Settings,
+                                                            contentDescription = "Settings",
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    }
                                 },
                                 bottomBar = {
                                     if (navBarPosition == NavBarPosition.BOTTOM) {

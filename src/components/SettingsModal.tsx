@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
-  X,
+  ArrowLeft,
+  ArrowRight,
   Sun,
   Moon,
   Palette,
@@ -12,6 +13,9 @@ import {
   LayoutGrid,
   ArrowLeftRight,
   Check,
+  CheckCircle2,
+  ChevronRight,
+  ChevronLeft,
   PanelBottom,
 } from 'lucide-react';
 import { Language, Theme } from '../types/element';
@@ -29,6 +33,7 @@ interface SettingsCopy {
   resumeLast: string;
   resumeLastDesc: string;
   navPos: string;
+  navPosHint: string;
   navBottom: string;
   navTop: string;
   navLeft: string;
@@ -39,11 +44,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   en: {
     title: 'Settings',
     appearance: 'Appearance',
-    startup: 'On App Launch',
-    startupHint: 'Choose which screen opens when the app starts',
+    startup: 'On Startup',
+    startupHint: 'Choose what opens when the app launches',
     resumeLast: 'Continue where I left off',
-    resumeLastDesc: 'Automatically restores your last tab or element detail',
+    resumeLastDesc: 'Reopens your last tab or element',
     navPos: 'Navigation Bar Position',
+    navPosHint: 'Place the navigation bar on any side of the screen',
     navBottom: 'Bottom',
     navTop: 'Top',
     navLeft: 'Left',
@@ -52,11 +58,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   ar: {
     title: 'الإعدادات',
     appearance: 'المظهر',
-    startup: 'الشاشة عند فتح التطبيق',
-    startupHint: 'اختر الصفحة التي يبدأ بها التطبيق عند التشغيل',
+    startup: 'عند فتح التطبيق',
+    startupHint: 'اختر الصفحة التي تفتح عند تشغيل التطبيق',
     resumeLast: 'الاستمرار مكان ما توقفت آخر مرة',
-    resumeLastDesc: 'يعود تلقائياً لآخر تبويب أو عنصر كنت تتصفحه',
+    resumeLastDesc: 'يعيد فتح آخر تبويب أو عنصر كنت تتصفحه',
     navPos: 'مكان شريط التنقل',
+    navPosHint: 'ضع شريط التنقل في أي جانب من الشاشة',
     navBottom: 'الأسفل',
     navTop: 'الأعلى',
     navLeft: 'اليسار',
@@ -68,8 +75,9 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
     startup: '起動時の画面',
     startupHint: 'アプリを開いたときに最初に表示する画面を選択',
     resumeLast: '前回の続きから再開',
-    resumeLastDesc: '最後に開いていたタブや元素を自動的に復元します',
+    resumeLastDesc: '最後に開いていたタブや元素を復元します',
     navPos: 'ナビゲーションバーの位置',
+    navPosHint: '画面の任意の端にナビゲーションバーを配置します',
     navBottom: '下',
     navTop: '上',
     navLeft: '左',
@@ -81,8 +89,9 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
     startup: '启动页面',
     startupHint: '选择打开应用时默认显示的页面',
     resumeLast: '从上次离开的位置继续',
-    resumeLastDesc: '自动恢复上次浏览的标签页或元素详情',
+    resumeLastDesc: '重新打开上次浏览的标签页或元素',
     navPos: '导航栏位置',
+    navPosHint: '将导航栏放置在屏幕的任意一侧',
     navBottom: '底部',
     navTop: '顶部',
     navLeft: '左侧',
@@ -91,11 +100,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   fr: {
     title: 'Paramètres',
     appearance: 'Apparence',
-    startup: 'Page de démarrage',
-    startupHint: "Choisissez l'écran affiché à l'ouverture de l'application",
+    startup: 'Au démarrage',
+    startupHint: "Choisissez l'écran ouvert au lancement de l'application",
     resumeLast: 'Reprendre où vous vous êtes arrêté',
-    resumeLastDesc: 'Rouvre le dernier onglet ou élément consulté',
+    resumeLastDesc: 'Rouvre votre dernier onglet ou élément',
     navPos: 'Position de la barre de navigation',
+    navPosHint: "Placez la barre de navigation sur n'importe quel côté",
     navBottom: 'Bas',
     navTop: 'Haut',
     navLeft: 'Gauche',
@@ -104,11 +114,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   es: {
     title: 'Configuración',
     appearance: 'Apariencia',
-    startup: 'Pantalla de inicio',
-    startupHint: 'Elige qué pantalla abrir al iniciar la aplicación',
+    startup: 'Al iniciar',
+    startupHint: 'Elige qué pantalla se abre al iniciar la aplicación',
     resumeLast: 'Continuar donde lo dejaste',
-    resumeLastDesc: 'Restaura la última pestaña o elemento que estabas viendo',
+    resumeLastDesc: 'Vuelve a abrir tu última pestaña o elemento',
     navPos: 'Posición de la barra de navegación',
+    navPosHint: 'Coloca la barra de navegación en cualquier lado',
     navBottom: 'Abajo',
     navTop: 'Arriba',
     navLeft: 'Izquierda',
@@ -117,11 +128,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   de: {
     title: 'Einstellungen',
     appearance: 'Erscheinungsbild',
-    startup: 'Startseite',
-    startupHint: 'Wählen Sie die Ansicht beim Öffnen der App',
+    startup: 'Beim Start',
+    startupHint: 'Wählen Sie, was beim App-Start geöffnet wird',
     resumeLast: 'Dort fortsetzen, wo Sie aufgehört haben',
-    resumeLastDesc: 'Stellt den zuletzt geöffneten Tab oder das Element wieder her',
+    resumeLastDesc: 'Öffnet Ihren letzten Tab oder Ihr letztes Element erneut',
     navPos: 'Position der Navigationsleiste',
+    navPosHint: 'Platzieren Sie die Leiste an einer beliebigen Bildschirmseite',
     navBottom: 'Unten',
     navTop: 'Oben',
     navLeft: 'Links',
@@ -130,11 +142,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   ru: {
     title: 'Настройки',
     appearance: 'Оформление',
-    startup: 'Стартовый экран',
+    startup: 'При запуске',
     startupHint: 'Выберите, что открывать при запуске приложения',
     resumeLast: 'Продолжить с того места, где остановились',
-    resumeLastDesc: 'Автоматически открывает последнюю вкладку или элемент',
+    resumeLastDesc: 'Повторно открывает последнюю вкладку или элемент',
     navPos: 'Положение панели навигации',
+    navPosHint: 'Разместите панель навигации с любой стороны экрана',
     navBottom: 'Снизу',
     navTop: 'Сверху',
     navLeft: 'Слева',
@@ -143,11 +156,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   pt: {
     title: 'Configurações',
     appearance: 'Aparência',
-    startup: 'Tela inicial',
-    startupHint: 'Escolha qual tela abrir ao iniciar o aplicativo',
+    startup: 'Ao iniciar',
+    startupHint: 'Escolha o que abre quando o aplicativo inicia',
     resumeLast: 'Continuar de onde parou',
-    resumeLastDesc: 'Restaura a última aba ou elemento visualizado',
+    resumeLastDesc: 'Reabre sua última aba ou elemento',
     navPos: 'Posição da barra de navegação',
+    navPosHint: 'Coloque a barra de navegação em qualquer lado da tela',
     navBottom: 'Inferior',
     navTop: 'Superior',
     navLeft: 'Esquerda',
@@ -155,12 +169,13 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   },
   ko: {
     title: '설정',
-    appearance: '화면 테마',
-    startup: '시작 화면',
-    startupHint: '앱을 열 때 처음 표시할 화면을 선택하세요',
+    appearance: '테마',
+    startup: '시작 시 열기',
+    startupHint: '앱을 실행할 때 열릴 화면을 선택하세요',
     resumeLast: '마지막으로 본 위치에서 계속하기',
-    resumeLastDesc: '이전에 보던 탭이나 원소 화면으로 바로 이동합니다',
+    resumeLastDesc: '마지막으로 열었던 탭 또는 원소를 다시 엽니다',
     navPos: '탐색 모음 위치',
+    navPosHint: '화면의 원하는 쪽에 탐색 모음을 배치합니다',
     navBottom: '하단',
     navTop: '상단',
     navLeft: '왼쪽',
@@ -169,11 +184,12 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   it: {
     title: 'Impostazioni',
     appearance: 'Aspetto',
-    startup: 'Schermata iniziale',
-    startupHint: "Scegli cosa aprire all'avvio dell'app",
+    startup: "All'avvio",
+    startupHint: "Scegli cosa aprire quando si avvia l'app",
     resumeLast: 'Continua da dove avevi interrotto',
-    resumeLastDesc: "Ripristina l'ultima scheda o elemento visualizzato",
+    resumeLastDesc: "Riapre l'ultima scheda o elemento",
     navPos: 'Posizione barra di navigazione',
+    navPosHint: 'Posiziona la barra su qualsiasi lato dello schermo',
     navBottom: 'In basso',
     navTop: 'In alto',
     navLeft: 'Sinistra',
@@ -181,12 +197,13 @@ const SETTINGS_COPY: Record<Language, SettingsCopy> = {
   },
   hi: {
     title: 'सेटिंग्स',
-    appearance: 'थीम मोड',
-    startup: 'स्टार्टअप स्क्रीन',
-    startupHint: 'ऐप खोलने पर कौन-सा पेज खुले, चुनें',
+    appearance: 'थीम',
+    startup: 'शुरू होने पर',
+    startupHint: 'ऐप खुलने पर कौन-सा पेज खुले, चुनें',
     resumeLast: 'जहाँ छोड़ा था वहीं से जारी रखें',
-    resumeLastDesc: 'पिछली बार खोला गया टैब या तत्व अपने आप खुलता है',
+    resumeLastDesc: 'आपका पिछला टैब या तत्व फिर से खोलता है',
     navPos: 'नेविगेशन बार की स्थिति',
+    navPosHint: 'स्क्रीन के किसी भी तरफ़ नेविगेशन बार रखें',
     navBottom: 'नीचे',
     navTop: 'ऊपर',
     navLeft: 'बाएँ',
@@ -219,14 +236,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const t = UI_TEXT[lang];
   const copy = SETTINGS_COPY[lang] ?? SETTINGS_COPY.en;
+  const isRtl = lang === 'ar';
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
+
+  const currentLangOpt =
+    LANGUAGE_OPTIONS.find((opt) => opt.code === lang) ?? LANGUAGE_OPTIONS[0];
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (langPickerOpen) setLangPickerOpen(false);
+        else onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [langPickerOpen, onClose]);
 
   const startupOptions: Array<{
     id: StartupDestination;
@@ -246,11 +271,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   ];
 
   const navPosOptions: Array<{ id: NavBarPosition; label: string }> = [
-    { id: 'bottom', label: copy.navBottom },
     { id: 'top', label: copy.navTop },
-    { id: 'left', label: copy.navLeft },
+    { id: 'bottom', label: copy.navBottom },
     { id: 'right', label: copy.navRight },
+    { id: 'left', label: copy.navLeft },
   ];
+
+  const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+  const ChevronIcon = isRtl ? ChevronLeft : ChevronRight;
 
   return (
     <motion.div
@@ -258,206 +286,271 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.16 }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-slate-950/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={copy.title}
     >
-      <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 14, scale: 0.98 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full h-dvh sm:h-auto sm:max-w-2xl sm:max-h-[90vh] overflow-y-auto rounded-none sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border-0 sm:border sm:border-slate-200 dark:sm:border-slate-800 shadow-2xl"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between px-4 sm:px-6 h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-            {copy.title}
-          </h2>
+      {/* Top Bar */}
+      <header className="sticky top-0 z-20 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div className="px-4 sm:px-6 h-14 flex items-center gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             aria-label={t.close}
           >
-            <X className="w-4 h-4" />
+            <BackIcon className="w-5 h-5" />
           </button>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+            {copy.title}
+          </h2>
         </div>
+      </header>
 
-        <div className="p-4 sm:p-6 space-y-5">
-          {/* Appearance */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-              <Palette className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <span>{copy.appearance}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {(
-                [
-                  { id: 'light', label: t.lightMode, Icon: Sun },
-                  { id: 'dark', label: t.darkMode, Icon: Moon },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = theme === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onChangeTheme(id)}
-                    className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-500 text-sky-800 dark:text-sky-200'
-                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
+      {/* Centered Single-Column Content */}
+      <div className="w-full max-w-xl mx-auto px-4 sm:px-6 py-6 space-y-6 pb-safe">
+        {/* Appearance */}
+        <section className="space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <Palette className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span>{copy.appearance}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                { id: 'light', label: t.lightMode, Icon: Sun },
+                { id: 'dark', label: t.darkMode, Icon: Moon },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = theme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeTheme(id)}
+                  className={`flex items-center justify-between gap-2 px-4 py-3.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-sky-50 dark:bg-[#0a2238] border-sky-500 text-sky-900 dark:text-slate-50'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`w-4 h-4 ${
+                        active
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-slate-400'
+                      }`}
+                    />
                     <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                  </span>
+                  {active && (
+                    <CheckCircle2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-          {/* Startup Screen */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div>
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-                <PlayCircle className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>{copy.startup}</span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {copy.startupHint}
-              </p>
+        {/* Language (single compact row opening modal picker) */}
+        <section className="space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <Languages className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span>{t.languageLabel}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLangPickerOpen(true)}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-3">
+              <span className="px-2 py-1 rounded-md bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300 font-mono-tabular text-xs font-bold">
+                {currentLangOpt.shortCode}
+              </span>
+              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                {currentLangOpt.nativeName}
+              </span>
+            </span>
+            <ChevronIcon className="w-4 h-4 text-slate-400" />
+          </button>
+        </section>
+
+        {/* On Startup */}
+        <section className="space-y-2.5">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+              <PlayCircle className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>{copy.startup}</span>
             </div>
-            <div className="space-y-2">
-              {startupOptions.map(({ id, label, desc, Icon }) => {
-                const active = startupDestination === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onChangeStartupDestination(id)}
-                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-start transition-colors cursor-pointer ${
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {copy.startupHint}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
+            {startupOptions.map(({ id, label, desc, Icon }) => {
+              const active = startupDestination === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeStartupDestination(id)}
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 text-start transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-sky-50/70 dark:bg-[#0a2238]/60'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-slate-400'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {label}
+                      </div>
+                      {desc && (
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {desc}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                       active
-                        ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-900 dark:text-sky-100'
-                        : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-400'
+                        ? 'border-sky-500 dark:border-sky-400'
+                        : 'border-slate-400 dark:border-slate-600'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Icon className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-semibold">
-                          {label}
-                        </div>
-                        {desc && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {desc}
-                          </div>
-                        )}
-                      </div>
-                    </div>
                     {active && (
-                      <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span className="w-2 h-2 rounded-full bg-sky-500 dark:bg-sky-400" />
                     )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-          {/* Navigation Bar Position */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+        {/* Navigation Bar Position */}
+        <section className="space-y-2.5">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
               <PanelBottom className="w-4 h-4 text-sky-600 dark:text-sky-400" />
               <span>{copy.navPos}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {navPosOptions.map(({ id, label }) => {
-                const active = navBarPosition === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onChangeNavBarPosition(id)}
-                    className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-500 text-sky-800 dark:text-sky-200'
-                        : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {copy.navPosHint}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {navPosOptions.map(({ id, label }) => {
+              const active = navBarPosition === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeNavBarPosition(id)}
+                  className={`flex items-center justify-between gap-2.5 px-4 py-3.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-sky-50 dark:bg-[#0a2238] border-sky-500 text-sky-900 dark:text-slate-50'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      className={`relative w-6 h-6 rounded border ${
+                        active
+                          ? 'border-sky-500/80 bg-white dark:bg-slate-950'
+                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950'
+                      }`}
+                    >
                       <span
-                        className={`relative w-5 h-5 rounded border ${
+                        className={`absolute rounded-sm ${
                           active
-                            ? 'border-sky-500 bg-white dark:bg-slate-900'
-                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                            ? 'bg-sky-500 dark:bg-sky-400'
+                            : 'bg-slate-400 dark:bg-slate-500'
+                        } ${
+                          id === 'bottom'
+                            ? 'bottom-0.5 inset-x-0.5 h-1'
+                            : id === 'top'
+                            ? 'top-0.5 inset-x-0.5 h-1'
+                            : id === 'left'
+                            ? 'left-0.5 inset-y-0.5 w-1'
+                            : 'right-0.5 inset-y-0.5 w-1'
                         }`}
-                      >
-                        <span
-                          className={`absolute rounded-sm ${
-                            active
-                              ? 'bg-sky-600 dark:bg-sky-400'
-                              : 'bg-slate-400 dark:bg-slate-500'
-                          } ${
-                            id === 'bottom'
-                              ? 'bottom-0.5 inset-x-0.5 h-1'
-                              : id === 'top'
-                              ? 'top-0.5 inset-x-0.5 h-1'
-                              : id === 'left'
-                              ? 'left-0.5 inset-y-0.5 w-1'
-                              : 'right-0.5 inset-y-0.5 w-1'
-                          }`}
-                        />
-                      </span>
-                      <span>{label}</span>
+                      />
                     </span>
-                    {active && (
-                      <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                    <span>{label}</span>
+                  </span>
+                  {active && (
+                    <CheckCircle2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
-          {/* Language */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-              <Languages className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <span>{t.languageLabel}</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {LANGUAGE_OPTIONS.map((opt) => {
-                const active = opt.code === lang;
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => onChangeLanguage(opt.code)}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-500 text-sky-800 dark:text-sky-200 font-bold'
-                        : 'bg-slate-50/70 dark:bg-slate-800/35 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-400'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <span className="font-mono-tabular text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700">
-                        {opt.shortCode}
+      {/* Language Picker Dialog */}
+      <AnimatePresence>
+        {langPickerOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLangPickerOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 font-bold text-sm">
+                {t.languageLabel}
+              </div>
+              <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+                {LANGUAGE_OPTIONS.map((opt) => {
+                  const active = opt.code === lang;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => {
+                        onChangeLanguage(opt.code);
+                        setLangPickerOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm cursor-pointer ${
+                        active
+                          ? 'bg-sky-50 dark:bg-[#0a2238] text-sky-700 dark:text-sky-300 font-semibold'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className="font-mono-tabular text-xs font-bold text-sky-600 dark:text-sky-400">
+                          {opt.shortCode}
+                        </span>
+                        <span>{opt.nativeName}</span>
                       </span>
-                      <span className="truncate">{opt.nativeName}</span>
-                    </span>
-                    {active && (
-                      <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      </motion.div>
+                      {active && <Check className="w-4 h-4 text-sky-500 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };
