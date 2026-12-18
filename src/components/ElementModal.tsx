@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   X,
@@ -11,11 +11,33 @@ import {
   Wrench,
   Atom,
   ArrowLeftRight,
+  Star,
+  FolderPlus,
+  Play,
+  Pause,
+  Info,
+  BookOpen,
+  Plus,
+  Check,
+  AlertTriangle,
 } from 'lucide-react';
 import { ElementData, Language } from '../types/element';
 import { CATEGORY_META, STATE_META, UI_TEXT } from '../data/i18n';
+import { getPlatformLabels } from '../data/platformText';
+import {
+  getScientificMeta,
+  getDataStatusLabel,
+  getOccurrenceLabel,
+  SCIENTIFIC_REFERENCES,
+} from '../data/scientificData';
+import {
+  SHELL_LABELS,
+  getShellCapacity,
+  tokenizeElectronConfig,
+} from '../utils/chemistry';
 import { getSymbolHighlightSegments } from '../utils/etymology';
 import { getLocalizedElement } from '../utils/localization';
+import { ElementCollection } from '../hooks/useUserLibrary';
 import { StateIcon } from './StateIcon';
 import { FormulaText } from './FormulaText';
 import { BohrModelSvg } from './BohrModelSvg';
@@ -23,30 +45,84 @@ import { BohrModelSvg } from './BohrModelSvg';
 interface ElementModalProps {
   element: ElementData;
   lang: Language;
+  isFavorite?: boolean;
+  onToggleFavorite?: (atomicNumber: number) => void;
+  collections?: ElementCollection[];
+  onToggleInCollection?: (collectionId: string, atomicNumber: number) => void;
+  onCreateCollection?: (name: string, initialElements?: number[]) => ElementCollection | null;
+  onOpenSources?: () => void;
   onClose: () => void;
   onNavigate: (atomicNumber: number) => void;
   onCompareElement: (element: ElementData) => void;
 }
 
+const SUBSHELL_STYLES: Record<'s' | 'p' | 'd' | 'f', string> = {
+  s: 'bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 border-sky-200 dark:border-sky-800/70',
+  p: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800/70',
+  d: 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/70',
+  f: 'bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-200 border-violet-200 dark:border-violet-800/70',
+};
+
+function StatusTag({ status }: { status: ReturnType<typeof getScientificMeta>['atomicRadiusStatus'] }) {
+  if (status === 'empirical') return null;
+  const label = getDataStatusLabel(status);
+  const colorClass =
+    status === 'unavailable' || status === 'unbound'
+      ? 'text-slate-500 dark:text-slate-400'
+      : status === 'disputed' || status === 'predicted'
+        ? 'text-amber-700 dark:text-amber-400'
+        : 'text-sky-700 dark:text-sky-400';
+  return (
+    <span className={`text-[10px] font-medium ${colorClass}`}>
+      {label}
+    </span>
+  );
+}
+
 export const ElementModal: React.FC<ElementModalProps> = ({
   element,
   lang,
+  isFavorite = false,
+  onToggleFavorite,
+  collections = [],
+  onToggleInCollection,
+  onCreateCollection,
+  onOpenSources,
   onClose,
   onNavigate,
   onCompareElement,
 }) => {
   const t = UI_TEXT[lang];
+  const p = getPlatformLabels(lang);
   const catMeta = CATEGORY_META[element.category];
   const stateMeta = STATE_META[element.state];
   const loc = getLocalizedElement(element, lang);
+  const meta = getScientificMeta(element.number);
+  const subshellTokens = tokenizeElectronConfig(element.electronConfig);
+
+  const [selectedShell, setSelectedShell] = useState<number | null>(null);
+  const [animateBohr, setAnimateBohr] = useState(false);
+  const [selectedIsoIdx, setSelectedIsoIdx] = useState(0);
+  const [showCollectionMenu, setShowCollectionMenu] = useState(false);
+  const [newColName, setNewColName] = useState('');
+
+  // Reset interactive inspectors when navigating to another element
+  useEffect(() => {
+    setSelectedShell(null);
+    setSelectedIsoIdx(0);
+    setShowCollectionMenu(false);
+  }, [element.number]);
 
   const hasPrev = element.number > 1;
   const hasNext = element.number < 118;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.key === 'Escape') {
-        onClose();
+        if (showCollectionMenu) setShowCollectionMenu(false);
+        else onClose();
       } else if (e.key === 'ArrowLeft') {
         if (lang === 'ar' && hasNext) onNavigate(element.number + 1);
         else if (lang !== 'ar' && hasPrev) onNavigate(element.number - 1);
@@ -57,9 +133,8 @@ export const ElementModal: React.FC<ElementModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [element.number, hasNext, hasPrev, lang, onClose, onNavigate]);
+  }, [element.number, hasNext, hasPrev, lang, onClose, onNavigate, showCollectionMenu]);
 
-  // Prevent background scrolling while modal is open
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -67,6 +142,11 @@ export const ElementModal: React.FC<ElementModalProps> = ({
       document.body.style.overflow = prevOverflow;
     };
   }, []);
+
+  const activeIsotope = meta.isotopes[selectedIsoIdx] ?? meta.isotopes[0];
+  const protonCount = element.number;
+  const electronCount = element.number;
+  const neutronCount = Math.max(0, (activeIsotope?.massNumber ?? meta.referenceMassNumber) - element.number);
 
   const latinSegments = getSymbolHighlightSegments(element.latinName, element.symbol);
   const englishSegments = getSymbolHighlightSegments(element.enName, element.symbol);
@@ -76,6 +156,15 @@ export const ElementModal: React.FC<ElementModalProps> = ({
   const PrevIcon = lang === 'ar' ? ChevronRight : ChevronLeft;
   const NextIcon = lang === 'ar' ? ChevronLeft : ChevronRight;
   const BackArrowIcon = lang === 'ar' ? ArrowRight : ArrowLeft;
+
+  const citedReferences = SCIENTIFIC_REFERENCES.filter((r) => meta.sourceIds.includes(r.id));
+
+  const handleQuickCreateCollection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateCollection || !newColName.trim()) return;
+    onCreateCollection(newColName, [element.number]);
+    setNewColName('');
+  };
 
   return (
     <motion.div
@@ -97,14 +186,14 @@ export const ElementModal: React.FC<ElementModalProps> = ({
         className="relative w-full h-dvh sm:h-auto sm:max-w-4xl sm:max-h-[92vh] overflow-y-auto rounded-none sm:rounded-2xl bg-white dark:bg-slate-900 border-0 sm:border sm:border-slate-200 dark:sm:border-slate-800 shadow-2xl text-slate-900 dark:text-slate-100 select-none"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Sticky Android Top App Bar / Modal Header */}
+        {/* Sticky Top Bar */}
         <div className="sticky top-0 z-20 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between gap-2 sm:gap-4 px-2 sm:px-5 h-14 sm:h-auto sm:py-3.5">
             <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs text-slate-500 dark:text-slate-400 min-w-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="sm:hidden inline-flex items-center justify-center w-11 h-11 rounded-full text-slate-700 dark:text-slate-200 active:bg-slate-200/70 dark:active:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+                className="sm:hidden inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-700 dark:text-slate-200 active:bg-slate-200/70 dark:active:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                 aria-label={t.close}
               >
                 <BackArrowIcon className="w-5 h-5" />
@@ -124,10 +213,89 @@ export const ElementModal: React.FC<ElementModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={() => onToggleFavorite(element.number)}
+                  className={`inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-lg border transition-colors cursor-pointer ${
+                    isFavorite
+                      ? 'border-amber-400/70 bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-500'
+                  }`}
+                  aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                  aria-pressed={isFavorite}
+                >
+                  <Star className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+                </button>
+              )}
+
+              {onToggleInCollection && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowCollectionMenu((prev) => !prev)}
+                    className="inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 transition-colors cursor-pointer"
+                    aria-label={p.collections}
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                  </button>
+                  {showCollectionMenu && (
+                    <div
+                      className={`absolute top-full mt-2 z-40 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2.5 space-y-2 ${
+                        lang === 'ar' ? 'left-0' : 'right-0'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-1">
+                        {p.collections}
+                      </div>
+                      {collections.length === 0 ? (
+                        <p className="text-xs text-slate-400 px-1">No custom collections yet.</p>
+                      ) : (
+                        <div className="max-h-40 overflow-y-auto space-y-1">
+                          {collections.map((col) => {
+                            const inside = col.elementNumbers.includes(element.number);
+                            return (
+                              <button
+                                key={col.id}
+                                type="button"
+                                onClick={() => onToggleInCollection(col.id, element.number)}
+                                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-800 text-start cursor-pointer"
+                              >
+                                <span className="truncate font-medium">{col.name}</span>
+                                {inside && <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {onCreateCollection && (
+                        <form onSubmit={handleQuickCreateCollection} className="flex gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <input
+                            type="text"
+                            value={newColName}
+                            onChange={(e) => setNewColName(e.target.value)}
+                            placeholder="New collection..."
+                            maxLength={40}
+                            className="flex-1 min-w-0 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+                          />
+                          <button
+                            type="submit"
+                            className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-sky-600 hover:bg-sky-700 text-white shrink-0 cursor-pointer"
+                            aria-label="Create collection"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => onCompareElement(element)}
-                className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 aria-label={t.compareButton}
               >
                 <ArrowLeftRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-600 dark:text-sky-400" />
@@ -137,7 +305,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 type="button"
                 disabled={!hasPrev}
                 onClick={() => hasPrev && onNavigate(element.number - 1)}
-                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
                 aria-label={t.previousElement}
               >
                 <PrevIcon className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -147,7 +315,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 type="button"
                 disabled={!hasNext}
                 onClick={() => hasNext && onNavigate(element.number + 1)}
-                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.97] disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer"
                 aria-label={t.nextElement}
               >
                 <span className="hidden sm:inline">{t.nextElement}</span>
@@ -166,11 +334,10 @@ export const ElementModal: React.FC<ElementModalProps> = ({
         </div>
 
         {/* Main Content */}
-        <div className="p-4 sm:p-8 pb-safe space-y-8 select-text">
-          {/* Hero: Atomic Tile + Trilingual Names + Bohr Diagram */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6 pb-7 border-b border-slate-200 dark:border-slate-800">
+        <div className="p-4 sm:p-8 pb-safe space-y-7 select-text">
+          {/* Hero: Atomic Tile + Names + Quick Meta */}
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6 pb-6 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-5 min-w-0 flex-1">
-              {/* Element Badge Tile */}
               <div
                 dir="ltr"
                 className={`w-28 h-32 sm:w-32 sm:h-36 shrink-0 rounded-xl border p-3 flex flex-col justify-between ${catMeta.tileClasses}`}
@@ -191,7 +358,6 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 </div>
               </div>
 
-              {/* Names Block: Localized, English/Arabic, Latin */}
               <div className="min-w-0 flex-1 space-y-3">
                 <div>
                   <h2
@@ -201,7 +367,8 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                     {loc.name}
                   </h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                    {loc.secondaryName}
+                    {loc.secondaryName} · {getOccurrenceLabel(meta.naturalOccurrence)}
+                    {meta.isRadioactive ? ' · Radioactive' : ''}
                   </p>
                 </div>
 
@@ -257,20 +424,276 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Bohr Model Visual */}
-            <div className="flex flex-col items-center justify-center shrink-0 self-center md:self-auto">
-              <BohrModelSvg
-                symbol={element.symbol}
-                number={element.number}
-                shells={element.shells}
-                size={156}
-              />
-              <div className="text-[11px] font-mono-tabular text-slate-500 dark:text-slate-400 mt-1">
-                {t.electronShells}: {element.shells.join(' · ')}
+          {/* Interactive Atomic Structure & Isotopes */}
+          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 p-4 sm:p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <Atom className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <span>{p.atomicStructure}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAnimateBohr((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400 cursor-pointer"
+              >
+                {animateBohr ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                <span>{animateBohr ? 'Pause motion' : 'Animate shells'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-5 items-center">
+              <div className="flex flex-col items-center">
+                <BohrModelSvg
+                  symbol={element.symbol}
+                  number={element.number}
+                  shells={element.shells}
+                  size={184}
+                  interactive
+                  animate={animateBohr}
+                  selectedShell={selectedShell}
+                  onSelectShell={setSelectedShell}
+                />
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  Hover or tap a shell ring to inspect
+                </span>
+              </div>
+
+              <div className="space-y-4 min-w-0">
+                {/* K-Q Shell Distribution Bars */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {t.electronShells} (click to highlight)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5" dir="ltr">
+                    {element.shells.map((count, idx) => {
+                      const label = SHELL_LABELS[idx] ?? `n${idx + 1}`;
+                      const cap = getShellCapacity(idx + 1);
+                      const isSelected = selectedShell === idx;
+                      const isValence = idx === element.shells.length - 1;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => setSelectedShell(isSelected ? null : idx)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono-tabular transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-sky-500 bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 font-bold'
+                              : isValence
+                                ? 'border-sky-300/70 dark:border-sky-700/70 bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="font-semibold">{label}</span>:{' '}
+                          <span>{count}</span>
+                          <span className="opacity-50">/{cap}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Subshell Electron Configuration Blocks */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {t.electronConfig} (ground state)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5" dir="ltr">
+                    {subshellTokens.map((tok, i) => (
+                      <span
+                        key={`${tok.raw}-${i}`}
+                        className={`px-2 py-1 rounded-md border text-xs font-mono-tabular font-semibold ${
+                          tok.isCoreRef
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                            : SUBSHELL_STYLES[tok.subshell]
+                        }`}
+                      >
+                        {tok.raw}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Proton / Neutron / Electron Counts + Isotope Selector */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-700/70 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {p.isotopesAndCounts}
+                    </span>
+                    {meta.isotopes.length > 1 && (
+                      <div className="flex flex-wrap gap-1" dir="ltr">
+                        {meta.isotopes.map((iso, idx) => (
+                          <button
+                            key={iso.massNumber}
+                            type="button"
+                            onClick={() => setSelectedIsoIdx(idx)}
+                            className={`px-2 py-0.5 rounded border text-[11px] font-mono-tabular transition-colors cursor-pointer ${
+                              idx === selectedIsoIdx
+                                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 font-semibold'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                            }`}
+                          >
+                            A={iso.massNumber}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2" dir="ltr">
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 text-center">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Protons (Z)</div>
+                      <div className="text-base font-bold font-mono-tabular text-slate-900 dark:text-slate-100">
+                        {protonCount}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 text-center">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Neutrons (A−Z)</div>
+                      <div className="text-base font-bold font-mono-tabular text-slate-900 dark:text-slate-100">
+                        {neutronCount}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 text-center">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Electrons</div>
+                      <div className="text-base font-bold font-mono-tabular text-sky-700 dark:text-sky-400">
+                        {electronCount}
+                      </div>
+                    </div>
+                  </div>
+
+                  {activeIsotope && (
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 flex flex-wrap gap-x-2">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">{activeIsotope.label}</span>
+                      <span>·</span>
+                      <span>{activeIsotope.abundance}</span>
+                      <span>·</span>
+                      <span className={activeIsotope.stability === 'radioactive' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
+                        {activeIsotope.stability === 'radioactive'
+                          ? `Radioactive${activeIsotope.halfLife ? ` (t½ ${activeIsotope.halfLife})` : ''}`
+                          : 'Stable'}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+
+            <div className="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-200/80 dark:border-slate-700/60">
+              <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
+              <span>{p.bohrCaveat}</span>
+            </div>
+          </section>
+
+          {/* Scientific & Disputed Notes */}
+          {(meta.classificationNote || meta.reactivityNote || meta.caveatNotes) && (
+            <section className="rounded-xl border border-amber-300/60 dark:border-amber-700/40 bg-amber-50/50 dark:bg-amber-950/20 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Scientific Notes & Caveats</span>
+              </div>
+              {meta.classificationNote && (
+                <p className="leading-relaxed">
+                  <strong>Classification:</strong> {meta.classificationNote}
+                </p>
+              )}
+              {meta.reactivityNote && (
+                <p className="leading-relaxed">
+                  <strong>Reactivity:</strong> {meta.reactivityNote}
+                </p>
+              )}
+              {meta.caveatNotes?.map((note, idx) => (
+                <p key={idx} className="leading-relaxed text-amber-900/90 dark:text-amber-200/85">
+                  {note}
+                </p>
+              ))}
+            </section>
+          )}
+
+          {/* Atomic & Physical Properties Grid */}
+          <section className="space-y-3.5">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {t.propertiesTitle}
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              {[
+                {
+                  label: meta.hasStandardAtomicWeight ? t.atomicMass : 'Mass Number [A]',
+                  value: `${element.atomicMass} u`,
+                  status: meta.hasStandardAtomicWeight ? ('empirical' as const) : ('estimated' as const),
+                  ltr: true,
+                },
+                {
+                  label: 'Atomic Radius (calc.)',
+                  value: meta.atomicRadiusPm !== null ? `${meta.atomicRadiusPm} pm` : 'Unavailable',
+                  status: meta.atomicRadiusStatus,
+                  ltr: true,
+                },
+                {
+                  label: '1st Ionization Energy',
+                  value: meta.firstIonizationKjMol !== null ? `${meta.firstIonizationKjMol} kJ/mol` : 'Unavailable',
+                  status: meta.ionizationStatus,
+                  ltr: true,
+                },
+                {
+                  label: 'Electron Affinity',
+                  value:
+                    meta.electronAffinityKjMol !== null
+                      ? `${meta.electronAffinityKjMol} kJ/mol`
+                      : meta.electronAffinityStatus === 'unbound'
+                        ? 'Unbound (≤ 0)'
+                        : 'Unavailable',
+                  status: meta.electronAffinityStatus,
+                  ltr: true,
+                },
+                { label: t.electronegativity, value: element.electronegativity, ltr: true },
+                { label: t.oxidationStates, value: element.oxidationStates, ltr: true },
+                { label: t.meltingPoint, value: element.meltingPoint, ltr: true },
+                { label: t.boilingPoint, value: element.boilingPoint, ltr: true },
+                { label: t.density, value: element.density, ltr: true },
+                {
+                  label: 'Natural Occurrence',
+                  value: getOccurrenceLabel(meta.naturalOccurrence),
+                  ltr: true,
+                },
+                {
+                  label: 'Radioactivity',
+                  value: meta.isRadioactive ? 'Radioactive' : 'Stable isotopes',
+                  ltr: true,
+                },
+                {
+                  label: `${t.periodLabel} / ${t.groupLabel} / ${t.block}`,
+                  value: `P${element.period} · G${element.group} · ${element.block}-block`,
+                  ltr: true,
+                },
+              ].map((prop, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white dark:bg-slate-900 p-3.5 flex flex-col justify-between gap-1"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      {prop.label}
+                    </span>
+                    {prop.status && <StatusTag status={prop.status} />}
+                  </div>
+                  <span
+                    dir={prop.ltr ? 'ltr' : undefined}
+                    className={`text-sm font-semibold font-mono-tabular text-slate-900 dark:text-slate-100 break-words ${
+                      lang === 'ar' && prop.ltr ? 'text-end' : ''
+                    }`}
+                  >
+                    {prop.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {meta.electronAffinityNote && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <strong>Electron Affinity note:</strong> {meta.electronAffinityNote}
+              </p>
+            )}
+          </section>
 
           {/* Symbol Etymology Highlight Section */}
           <section className="rounded-xl bg-slate-50 dark:bg-slate-800/45 border border-slate-200 dark:border-slate-800 p-5">
@@ -283,7 +706,6 @@ export const ElementModal: React.FC<ElementModalProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center gap-4">
-              {/* Highlighted Latin Name */}
               <div
                 dir="ltr"
                 className="inline-flex items-baseline gap-2.5 px-4 py-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
@@ -301,7 +723,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                       <span key={i} className="opacity-70">
                         {seg.text}
                       </span>
-                    )
+                    ),
                   )}
                 </span>
                 <span className="text-slate-400 dark:text-slate-500 font-mono-tabular text-sm">
@@ -312,7 +734,6 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 </span>
               </div>
 
-              {/* Also show English highlight if English name differs & shares letters */}
               {englishDiffersFromLatin && (
                 <div
                   dir="ltr"
@@ -331,7 +752,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                             </span>
                           ) : (
                             <span key={i}>{seg.text}</span>
-                          )
+                          ),
                         )
                       : element.enName}
                   </span>
@@ -344,47 +765,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
             </p>
           </section>
 
-          {/* Atomic & Physical Properties Grid */}
-          <section>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-3.5">
-              {t.propertiesTitle}
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-              {[
-                { label: t.atomicMass, value: `${element.atomicMass} u`, ltr: true },
-                { label: t.electronConfig, value: element.electronConfig, ltr: true },
-                { label: t.electronegativity, value: element.electronegativity, ltr: true },
-                { label: t.oxidationStates, value: element.oxidationStates, ltr: true },
-                { label: t.meltingPoint, value: element.meltingPoint, ltr: true },
-                { label: t.boilingPoint, value: element.boilingPoint, ltr: true },
-                { label: t.density, value: element.density, ltr: true },
-                {
-                  label: `${t.periodLabel} / ${t.groupLabel} / ${t.block}`,
-                  value: `P${element.period} · G${element.group} · ${element.block}-block`,
-                  ltr: true,
-                },
-              ].map((prop, idx) => (
-                <div
-                  key={idx}
-                  className="bg-white dark:bg-slate-900 p-3.5 flex flex-col justify-between"
-                >
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {prop.label}
-                  </span>
-                  <span
-                    dir={prop.ltr ? 'ltr' : undefined}
-                    className={`mt-1 text-sm font-semibold font-mono-tabular text-slate-900 dark:text-slate-100 break-words ${
-                      lang === 'ar' && prop.ltr ? 'text-end' : ''
-                    }`}
-                  >
-                    {prop.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Top 10 Famous & Common Compounds */}
+          {/* Top 10 Compounds */}
           <section>
             <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 mb-3.5">
               <div className="flex items-center gap-2">
@@ -425,9 +806,8 @@ export const ElementModal: React.FC<ElementModalProps> = ({
             </div>
           </section>
 
-          {/* History & Discovery + Common Uses (Two-Column Balance) */}
+          {/* History & Uses */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-slate-200 dark:border-slate-800">
-            {/* History & Discovery */}
             <section className="space-y-3">
               <div className="flex items-center gap-2">
                 <History className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -457,7 +837,6 @@ export const ElementModal: React.FC<ElementModalProps> = ({
               </p>
             </section>
 
-            {/* Common Uses */}
             <section className="space-y-3">
               <div className="flex items-center gap-2">
                 <Wrench className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -478,6 +857,24 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 ))}
               </ul>
             </section>
+          </div>
+
+          {/* Data Sources Footer */}
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <BookOpen className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span className="font-medium">{p.dataProvenance}:</span>
+              <span>{citedReferences.map((r) => r.shortTitle).join(' · ')}</span>
+            </div>
+            {onOpenSources && (
+              <button
+                type="button"
+                onClick={onOpenSources}
+                className="text-sky-600 dark:text-sky-400 font-medium hover:underline cursor-pointer"
+              >
+                View full sources & conventions
+              </button>
+            )}
           </div>
         </div>
       </motion.div>

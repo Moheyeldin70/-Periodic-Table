@@ -2,20 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Search,
-  Sun,
-  Moon,
-  Languages,
   LayoutGrid,
   Table2,
   X,
   RotateCcw,
   ArrowLeftRight,
-  ChevronDown,
-  Check,
   Settings,
+  TrendingUp,
+  GraduationCap,
+  Sparkles,
+  SlidersHorizontal,
+  Star,
+  Clock,
+  BookOpen,
+  Trash2,
 } from 'lucide-react';
 import { ALL_ELEMENTS } from './data/elements';
 import { CATEGORY_META, STATE_META, UI_TEXT } from './data/i18n';
+import { getPlatformLabels } from './data/platformText';
 import {
   ElementCategory,
   ElementData,
@@ -24,11 +28,19 @@ import {
   Theme,
 } from './types/element';
 import {
-  LANGUAGE_OPTIONS,
   elementMatchesQuery,
   getInitialLang,
   getLanguageDir,
 } from './utils/localization';
+import {
+  EMPTY_ADVANCED_FILTERS,
+  AdvancedFilterState,
+  countActiveAdvancedFilters,
+  matchesAdvancedFilters,
+  matchesSearchConditions,
+  parseSearchQuery,
+} from './utils/chemistry';
+import { useUserLibrary } from './hooks/useUserLibrary';
 import {
   hideNativeSplash,
   isNativePlatform,
@@ -39,6 +51,10 @@ import { StateIcon } from './components/StateIcon';
 import { PeriodicTableView } from './components/PeriodicTableView';
 import { ElementModal } from './components/ElementModal';
 import { CompareView } from './components/CompareView';
+import { TrendsView } from './components/TrendsView';
+import { LearningCenter } from './components/LearningCenter';
+import { ChemistryAssistant } from './components/ChemistryAssistant';
+import { SourcesModal } from './components/SourcesModal';
 import { LaunchIntro } from './components/LaunchIntro';
 import {
   NavBarPosition,
@@ -60,7 +76,9 @@ const CATEGORY_ORDER: ElementCategory[] = [
 
 const STATE_ORDER: MatterState[] = ['solid', 'liquid', 'gas'];
 
-type ViewMode = 'table' | 'grid' | 'compare';
+type ViewMode = 'table' | 'grid' | 'compare' | 'trends' | 'learn' | 'assistant';
+
+const VALID_VIEWS: ViewMode[] = ['table', 'grid', 'compare', 'trends', 'learn', 'assistant'];
 
 interface NavHistoryState {
   ptNav: true;
@@ -123,10 +141,9 @@ function readSavedSession(): SavedSession {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SavedSession>;
       return {
-        viewMode:
-          parsed.viewMode === 'grid' || parsed.viewMode === 'compare'
-            ? parsed.viewMode
-            : 'table',
+        viewMode: VALID_VIEWS.includes(parsed.viewMode as ViewMode)
+          ? (parsed.viewMode as ViewMode)
+          : 'table',
         modalNumber:
           typeof parsed.modalNumber === 'number' &&
           parsed.modalNumber >= 1 &&
@@ -166,8 +183,11 @@ export default function App() {
 
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [lang, setLang] = useState<Language>(getInitialLang);
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilterState>(EMPTY_ADVANCED_FILTERS);
+  const [newCollectionName, setNewCollectionName] = useState('');
   const [showLaunchIntro, setShowLaunchIntro] = useState(true);
   const [entranceActive, setEntranceActive] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -181,13 +201,24 @@ export default function App() {
   const [compareElementB, setCompareElementB] = useState<ElementData>(
     ALL_ELEMENTS.find((e) => e.number === initialSession.compareB) ?? ALL_ELEMENTS[18]
   );
-  const langMenuRef = useRef<HTMLDivElement | null>(null);
-  const navStateRef = useRef({ settingsOpen, langMenuOpen, selectedElement, viewMode });
-  navStateRef.current = { settingsOpen, langMenuOpen, selectedElement, viewMode };
+  const library = useUserLibrary();
+  const navStateRef = useRef({ sourcesOpen, settingsOpen, selectedElement, viewMode });
+  navStateRef.current = { sourcesOpen, settingsOpen, selectedElement, viewMode };
 
   const t = UI_TEXT[lang];
-  const currentLangOption =
-    LANGUAGE_OPTIONS.find((opt) => opt.code === lang) ?? LANGUAGE_OPTIONS[0];
+  const p = getPlatformLabels(lang);
+
+  const navItems: Array<{ id: ViewMode; label: string; Icon: typeof Table2 }> = useMemo(
+    () => [
+      { id: 'table', label: t.tableView, Icon: Table2 },
+      { id: 'grid', label: t.gridView, Icon: LayoutGrid },
+      { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
+      { id: 'trends', label: p.navTrends, Icon: TrendingUp },
+      { id: 'learn', label: p.navLearn, Icon: GraduationCap },
+      { id: 'assistant', label: p.navAssistant, Icon: Sparkles },
+    ],
+    [t, p],
+  );
 
   useEffect(() => {
     void hideNativeSplash();
@@ -234,10 +265,9 @@ export default function App() {
     const handlePopState = (event: PopStateEvent) => {
       const state = event.state as Partial<NavHistoryState> | null;
       if (state && state.ptNav) {
-        const nextView: ViewMode =
-          state.viewMode === 'grid' || state.viewMode === 'compare'
-            ? state.viewMode
-            : 'table';
+        const nextView: ViewMode = VALID_VIEWS.includes(state.viewMode as ViewMode)
+          ? (state.viewMode as ViewMode)
+          : 'table';
         const nextModal =
           typeof state.modalNumber === 'number'
             ? ALL_ELEMENTS.find((el) => el.number === state.modalNumber) ?? null
@@ -245,12 +275,10 @@ export default function App() {
 
         setViewMode(nextView);
         setSelectedElement(nextModal);
-        setLangMenuOpen(false);
         setEntranceActive(false);
       } else {
         setViewMode('table');
         setSelectedElement(null);
-        setLangMenuOpen(false);
       }
     };
 
@@ -262,12 +290,12 @@ export default function App() {
   useEffect(() => {
     return registerNativeBackButton(() => {
       const cur = navStateRef.current;
-      if (cur.settingsOpen) {
-        setSettingsOpen(false);
+      if (cur.sourcesOpen) {
+        setSourcesOpen(false);
         return true;
       }
-      if (cur.langMenuOpen) {
-        setLangMenuOpen(false);
+      if (cur.settingsOpen) {
+        setSettingsOpen(false);
         return true;
       }
       if (cur.selectedElement) {
@@ -305,30 +333,8 @@ export default function App() {
     root.dir = getLanguageDir(lang);
   }, [lang]);
 
-  // Close language dropdown on outside click or Escape
-  useEffect(() => {
-    if (!langMenuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
-        setLangMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setLangMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [langMenuOpen]);
-
   const handleSelectLanguage = (nextLang: Language) => {
     setLang(nextLang);
-    setLangMenuOpen(false);
     try {
       localStorage.setItem('pt_lang', nextLang);
     } catch {
@@ -372,28 +378,41 @@ export default function App() {
     return counts;
   }, []);
 
-  // Filter logic
+  const collectionMap = useMemo(() => {
+    const map = new Map<string, Set<number>>();
+    for (const c of library.collections) {
+      map.set(c.id, new Set(c.elementNumbers));
+    }
+    return map;
+  }, [library.collections]);
+
+  // Filter logic (supports inline property queries like `mass<20`, `en>=2.5`, `block:f`, `group:17`)
   const matchedNumbers = useMemo(() => {
     const matched = new Set<number>();
+    const parsedQuery = parseSearchQuery(searchQuery);
 
     for (const el of ALL_ELEMENTS) {
       if (stateFilter !== 'all' && el.state !== stateFilter) continue;
       if (categoryFilter !== 'all' && el.category !== categoryFilter) continue;
-      if (!elementMatchesQuery(el, searchQuery, lang)) continue;
+      if (parsedQuery.text && !elementMatchesQuery(el, parsedQuery.text, lang)) continue;
+      if (!matchesSearchConditions(el, parsedQuery.conditions)) continue;
+      if (!matchesAdvancedFilters(el, advancedFilters, library.favorites, collectionMap)) continue;
 
       matched.add(el.number);
     }
 
     return matched;
-  }, [searchQuery, stateFilter, categoryFilter, lang]);
+  }, [searchQuery, stateFilter, categoryFilter, lang, advancedFilters, library.favorites, collectionMap]);
 
+  const activeAdvancedCount = countActiveAdvancedFilters(advancedFilters);
   const hasActiveFilter =
-    searchQuery.trim() !== '' || stateFilter !== 'all' || categoryFilter !== 'all';
+    searchQuery.trim() !== '' || stateFilter !== 'all' || categoryFilter !== 'all' || activeAdvancedCount > 0;
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setStateFilter('all');
     setCategoryFilter('all');
+    setAdvancedFilters(EMPTY_ADVANCED_FILTERS);
   };
 
   const handleToggleCategory = (cat: ElementCategory) => {
@@ -403,7 +422,6 @@ export default function App() {
 
   const handleChangeViewMode = useCallback(
     (nextMode: ViewMode) => {
-      setLangMenuOpen(false);
       setEntranceActive(false);
       if (nextMode === viewMode) return;
 
@@ -451,7 +469,6 @@ export default function App() {
 
   const handleOpenElement = useCallback(
     (el: ElementData) => {
-      setLangMenuOpen(false);
       setEntranceActive(false);
       if (!isNativePlatform()) {
         const nextState: NavHistoryState = {
@@ -469,9 +486,10 @@ export default function App() {
           // ignore
         }
       }
+      library.recordView(el.number);
       setSelectedElement(el);
     },
-    [selectedElement, viewMode]
+    [selectedElement, viewMode, library]
   );
 
   const handleCloseModal = useCallback(() => {
@@ -499,9 +517,10 @@ export default function App() {
           // ignore
         }
       }
+      library.recordView(found.number);
       setSelectedElement(found);
     },
-    [viewMode]
+    [viewMode, library]
   );
 
   const handleSwapCompare = () => {
@@ -556,128 +575,27 @@ export default function App() {
           {/* Center View Switcher (Desktop when bottom mode is active) */}
           <nav
             aria-label="View mode"
-            className={`${navBarPos === 'bottom' ? 'hidden sm:flex' : 'hidden'} items-center gap-6 text-sm font-medium`}
+            className={`${navBarPos === 'bottom' ? 'hidden md:flex' : 'hidden'} items-center gap-4 lg:gap-5 text-xs lg:text-sm font-medium overflow-x-auto`}
           >
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('table')}
-              className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'table'
-                  ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <Table2 className="w-4 h-4" />
-              <span>{t.tableView}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('grid')}
-              className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-              <span>{t.gridView}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeViewMode('compare')}
-              className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                viewMode === 'compare'
-                  ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              <ArrowLeftRight className="w-4 h-4" />
-              <span>{t.compareView}</span>
-            </button>
+            {navItems.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleChangeViewMode(id)}
+                className={`inline-flex items-center gap-1.5 py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  viewMode === id
+                    ? 'border-sky-600 dark:border-sky-400 text-slate-900 dark:text-white'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                <span>{label}</span>
+              </button>
+            ))}
           </nav>
 
-          {/* Right Controls: Language, Theme & Settings */}
+          {/* Right Controls: Settings */}
           <div className="flex items-center gap-2 shrink-0">
-            <div ref={langMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setLangMenuOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                aria-label={t.languageLabel}
-                aria-haspopup="listbox"
-                aria-expanded={langMenuOpen}
-              >
-                <Languages className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span className="hidden sm:inline">{currentLangOption.nativeName}</span>
-                <span className="sm:hidden">{currentLangOption.shortCode}</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                    langMenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              <AnimatePresence>
-                {langMenuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.96, y: -4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.97, y: -4 }}
-                    transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
-                    role="listbox"
-                    aria-label={t.languageLabel}
-                    className={`absolute top-full mt-2 w-52 max-h-80 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 z-40 ${
-                      lang === 'ar' ? 'left-0' : 'right-0'
-                    }`}
-                  >
-                    {LANGUAGE_OPTIONS.map((opt) => {
-                      const active = opt.code === lang;
-                      return (
-                        <button
-                          key={opt.code}
-                          type="button"
-                          role="option"
-                          aria-selected={active}
-                          onClick={() => handleSelectLanguage(opt.code)}
-                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2 text-xs transition-colors cursor-pointer text-start ${
-                            active
-                              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold'
-                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                          }`}
-                        >
-                          <span className="truncate">{opt.nativeName}</span>
-                          <span className="inline-flex items-center gap-1.5 shrink-0">
-                            <span className="font-mono-tabular text-[10px] opacity-60">
-                              {opt.shortCode}
-                            </span>
-                            {active && <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              className="inline-flex items-center justify-center gap-1.5 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-[0.97] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-              aria-label={theme === 'dark' ? t.lightMode : t.darkMode}
-            >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                  <span className="hidden md:inline">{t.lightMode}</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-600" />
-                  <span className="hidden md:inline">{t.darkMode}</span>
-                </>
-              )}
-            </button>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -697,28 +615,22 @@ export default function App() {
           aria-label="Top navigation"
           className="sticky top-14 sm:top-16 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800"
         >
-          <div className="max-w-[1520px] mx-auto px-3 sm:px-6 py-2 grid grid-cols-3 gap-2">
-            {(
-              [
-                { id: 'table', label: t.tableView, Icon: Table2 },
-                { id: 'grid', label: t.gridView, Icon: LayoutGrid },
-                { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
-              ] as const
-            ).map(({ id, label, Icon }) => {
+          <div className="max-w-[1520px] mx-auto px-3 sm:px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
+            {navItems.map(({ id, label, Icon }) => {
               const active = viewMode === id;
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => handleChangeViewMode(id)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200'
                       : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -737,13 +649,7 @@ export default function App() {
             aria-label="Left navigation"
             className="w-16 sm:w-20 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 py-4 flex flex-col items-center gap-3 sticky top-14 sm:top-16 h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]"
           >
-            {(
-              [
-                { id: 'table', label: t.tableView, Icon: Table2 },
-                { id: 'grid', label: t.gridView, Icon: LayoutGrid },
-                { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
-              ] as const
-            ).map(({ id, label, Icon }) => {
+            {navItems.map(({ id, label, Icon }) => {
               const active = viewMode === id;
               return (
                 <button
@@ -798,6 +704,59 @@ export default function App() {
                 onChangeB={setCompareElementB}
                 onSwap={handleSwapCompare}
                 onInspectElement={handleOpenElement}
+              />
+            </motion.section>
+          ) : viewMode === 'trends' ? (
+            <motion.section
+              key="trends"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={p.trendsTitle}
+            >
+              <TrendsView
+                elements={ALL_ELEMENTS}
+                lang={lang}
+                onSelectElement={handleOpenElement}
+              />
+            </motion.section>
+          ) : viewMode === 'learn' ? (
+            <motion.section
+              key="learn"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={p.learnTitle}
+            >
+              <LearningCenter
+                elements={ALL_ELEMENTS}
+                lang={lang}
+                favorites={library.favorites}
+                learning={library.learning}
+                onMarkMastered={library.markFlashcardMastered}
+                onMarkReview={library.markFlashcardReview}
+                onResetFlashcards={library.resetFlashcardProgress}
+                onRecordQuizAttempt={library.recordQuizAttempt}
+                onClearQuizHistory={library.clearQuizHistory}
+                onInspectElement={handleOpenElement}
+              />
+            </motion.section>
+          ) : viewMode === 'assistant' ? (
+            <motion.section
+              key="assistant"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={p.assistantTitle}
+            >
+              <ChemistryAssistant
+                elements={ALL_ELEMENTS}
+                lang={lang}
+                onInspectElement={handleOpenElement}
+                onOpenSources={() => setSourcesOpen(true)}
               />
             </motion.section>
           ) : (
@@ -897,8 +856,224 @@ export default function App() {
                       );
                     })}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedFilters((prev) => ({ ...prev, favoritesOnly: !prev.favoritesOnly }))}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      advancedFilters.favoritesOnly
+                        ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400/70 text-amber-800 dark:text-amber-300'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                    }`}
+                  >
+                    <Star className={`w-3.5 h-3.5 ${advancedFilters.favoritesOnly ? 'fill-current' : ''}`} />
+                    <span>{p.favorites}</span>
+                    <span className="font-mono-tabular text-[11px] opacity-60">{library.favorites.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedFilters((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      showAdvancedFilters || activeAdvancedCount > 0
+                        ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-500/70 text-sky-800 dark:text-sky-200'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                    }`}
+                    aria-expanded={showAdvancedFilters}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{p.filters}</span>
+                    {activeAdvancedCount > 0 && (
+                      <span className="font-mono-tabular font-bold">({activeAdvancedCount})</span>
+                    )}
+                  </button>
                 </div>
               </div>
+
+              {/* Collapsible Advanced Filters & Collections Panel */}
+              {showAdvancedFilters && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Block</span>
+                      <select
+                        value={advancedFilters.block}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, block: e.target.value as AdvancedFilterState['block'] }))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      >
+                        <option value="all">All blocks</option>
+                        <option value="s">s-block</option>
+                        <option value="p">p-block</option>
+                        <option value="d">d-block</option>
+                        <option value="f">f-block</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Occurrence</span>
+                      <select
+                        value={advancedFilters.occurrence}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, occurrence: e.target.value as AdvancedFilterState['occurrence'] }))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      >
+                        <option value="all">All origins</option>
+                        <option value="primordial">Primordial</option>
+                        <option value="trace-decay">Trace decay</option>
+                        <option value="synthetic">Synthetic</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Period</span>
+                      <select
+                        value={advancedFilters.period}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, period: e.target.value }))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      >
+                        <option value="all">All</option>
+                        {[1, 2, 3, 4, 5, 6, 7].map((pr) => (
+                          <option key={pr} value={String(pr)}>Period {pr}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Group</span>
+                      <select
+                        value={advancedFilters.group}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, group: e.target.value }))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      >
+                        <option value="all">All</option>
+                        {Array.from({ length: 18 }, (_, i) => i + 1).map((gr) => (
+                          <option key={gr} value={String(gr)}>Group {gr}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{p.collections}</span>
+                      <select
+                        value={advancedFilters.collectionId}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, collectionId: e.target.value }))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                      >
+                        <option value="all">All elements</option>
+                        {library.collections.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.elementNumbers.length})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-end pb-1.5 gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={advancedFilters.radioactiveOnly}
+                        onChange={(e) => setAdvancedFilters((f) => ({ ...f, radioactiveOnly: e.target.checked }))}
+                        className="rounded border-slate-300"
+                      />
+                      <span className="font-medium text-slate-700 dark:text-slate-200">Radioactive only</span>
+                    </label>
+                  </div>
+
+                  {/* Property Range Filters */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    {(
+                      [
+                        { label: 'Atomic Mass (u)', minKey: 'massMin', maxKey: 'massMax' },
+                        { label: 'Electronegativity', minKey: 'enMin', maxKey: 'enMax' },
+                        { label: 'Atomic Radius (pm)', minKey: 'radiusMin', maxKey: 'radiusMax' },
+                        { label: '1st IE (kJ/mol)', minKey: 'ieMin', maxKey: 'ieMax' },
+                      ] as const
+                    ).map(({ label, minKey, maxKey }) => (
+                      <div key={label} className="space-y-1">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            placeholder="Min"
+                            value={advancedFilters[minKey]}
+                            onChange={(e) => setAdvancedFilters((f) => ({ ...f, [minKey]: e.target.value }))}
+                            className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-tabular"
+                          />
+                          <span className="text-slate-400">–</span>
+                          <input
+                            type="number"
+                            placeholder="Max"
+                            value={advancedFilters[maxKey]}
+                            onChange={(e) => setAdvancedFilters((f) => ({ ...f, [maxKey]: e.target.value }))}
+                            className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-tabular"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Quick Collections Manager */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (newCollectionName.trim()) {
+                          library.createCollection(newCollectionName);
+                          setNewCollectionName('');
+                        }
+                      }}
+                      className="flex items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={newCollectionName}
+                        onChange={(e) => setNewCollectionName(e.target.value)}
+                        placeholder="Create custom collection..."
+                        maxLength={40}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs cursor-pointer"
+                      >
+                        Create
+                      </button>
+                    </form>
+
+                    {library.collections.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {library.collections.map((c) => (
+                          <span
+                            key={c.id}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setAdvancedFilters((f) => ({ ...f, collectionId: f.collectionId === c.id ? 'all' : c.id }))}
+                              className="hover:underline cursor-pointer"
+                            >
+                              {c.name} ({c.elementNumbers.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                library.deleteCollection(c.id);
+                                if (advancedFilters.collectionId === c.id) {
+                                  setAdvancedFilters((f) => ({ ...f, collectionId: 'all' }));
+                                }
+                              }}
+                              className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                              aria-label={`Delete ${c.name}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Query tip: combine search terms with property filters such as{' '}
+                    <code className="font-mono-tabular">mass&lt;20</code>,{' '}
+                    <code className="font-mono-tabular">en&gt;=2.5</code>,{' '}
+                    <code className="font-mono-tabular">radius&gt;150</code>,{' '}
+                    <code className="font-mono-tabular">group:17</code>, or{' '}
+                    <code className="font-mono-tabular">block:f</code>.
+                  </p>
+                </div>
+              )}
 
               {/* Interactive Category Legend & Filter Bar */}
               <div className="flex flex-wrap items-center gap-1.5">
@@ -969,6 +1144,37 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {/* Recently Viewed Quick Strip */}
+              {library.recentlyViewed.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5 text-xs">
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 shrink-0">
+                    <Clock className="w-3 h-3" />
+                    <span>{p.recent}:</span>
+                  </span>
+                  {library.recentlyViewed.slice(0, 8).map((z) => {
+                    const el = ALL_ELEMENTS.find((e) => e.number === z);
+                    if (!el) return null;
+                    return (
+                      <button
+                        key={z}
+                        type="button"
+                        onClick={() => handleOpenElement(el)}
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-sky-400 font-mono-tabular text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
+                      >
+                        {el.symbol} <span className="opacity-50">{el.number}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={library.clearRecent}
+                    className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 shrink-0 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
               </motion.section>
 
               {/* Periodic Table or Index Grid */}
@@ -1005,13 +1211,7 @@ export default function App() {
             aria-label="Right navigation"
             className="w-16 sm:w-20 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 py-4 flex flex-col items-center gap-3 sticky top-14 sm:top-16 h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]"
           >
-            {(
-              [
-                { id: 'table', label: t.tableView, Icon: Table2 },
-                { id: 'grid', label: t.gridView, Icon: LayoutGrid },
-                { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
-              ] as const
-            ).map(({ id, label, Icon }) => {
+            {navItems.map(({ id, label, Icon }) => {
               const active = viewMode === id;
               return (
                 <button
@@ -1049,7 +1249,17 @@ export default function App() {
       >
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>{t.appSubtitle}</span>
-          <span>{t.footerHint}</span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setSourcesOpen(true)}
+              className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{p.sources}</span>
+            </button>
+            <span>{t.footerHint}</span>
+          </div>
         </div>
       </motion.footer>
 
@@ -1057,36 +1267,30 @@ export default function App() {
       {navBarPos === 'bottom' && (
         <nav
           aria-label="Bottom navigation"
-          className="sm:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
         >
-          <div className="grid grid-cols-3 h-16 items-center">
-            {(
-              [
-                { id: 'table', label: t.tableView, Icon: Table2 },
-                { id: 'grid', label: t.gridView, Icon: LayoutGrid },
-                { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
-              ] as const
-            ).map(({ id, label, Icon }) => {
+          <div className="grid grid-cols-6 h-16 items-center">
+            {navItems.map(({ id, label, Icon }) => {
               const active = viewMode === id;
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => handleChangeViewMode(id)}
-                  className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-2 cursor-pointer active:scale-[0.96] transition-transform"
+                  className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-0.5 cursor-pointer active:scale-[0.96] transition-transform"
                   aria-current={active ? 'page' : undefined}
                 >
                   <span
-                    className={`inline-flex items-center justify-center w-14 h-7 rounded-full transition-colors ${
+                    className={`inline-flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
                       active
                         ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
                         : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    <Icon className="w-[18px] h-[18px]" />
+                    <Icon className="w-4 h-4" />
                   </span>
                   <span
-                    className={`text-[11px] leading-none truncate max-w-full ${
+                    className={`text-[10px] leading-none truncate max-w-full ${
                       active
                         ? 'font-bold text-slate-900 dark:text-white'
                         : 'font-medium text-slate-500 dark:text-slate-400'
@@ -1108,6 +1312,12 @@ export default function App() {
             key="element-modal"
             element={selectedElement}
             lang={lang}
+            isFavorite={library.isFavorite(selectedElement.number)}
+            onToggleFavorite={library.toggleFavorite}
+            collections={library.collections}
+            onToggleInCollection={library.toggleElementInCollection}
+            onCreateCollection={library.createCollection}
+            onOpenSources={() => setSourcesOpen(true)}
             onClose={handleCloseModal}
             onNavigate={handleNavigateElement}
             onCompareElement={handleSendToCompare}
@@ -1129,6 +1339,21 @@ export default function App() {
             onChangeLanguage={handleSelectLanguage}
             onChangeStartupDestination={handleSelectStartupDest}
             onChangeNavBarPosition={handleSelectNavBarPos}
+            onOpenSources={() => {
+              setSettingsOpen(false);
+              setSourcesOpen(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Scientific Sources Modal */}
+      <AnimatePresence>
+        {sourcesOpen && (
+          <SourcesModal
+            key="sources-modal"
+            lang={lang}
+            onClose={() => setSourcesOpen(false)}
           />
         )}
       </AnimatePresence>

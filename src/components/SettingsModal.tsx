@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ChevronLeft,
   PanelBottom,
+  BookOpen,
 } from 'lucide-react';
 import { Language, Theme } from '../types/element';
 import { UI_TEXT } from '../data/i18n';
@@ -221,6 +222,7 @@ interface SettingsModalProps {
   onChangeLanguage: (next: Language) => void;
   onChangeStartupDestination: (next: StartupDestination) => void;
   onChangeNavBarPosition: (next: NavBarPosition) => void;
+  onOpenSources?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -233,6 +235,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeLanguage,
   onChangeStartupDestination,
   onChangeNavBarPosition,
+  onOpenSources,
 }) => {
   const t = UI_TEXT[lang];
   const copy = SETTINGS_COPY[lang] ?? SETTINGS_COPY.en;
@@ -497,6 +500,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             })}
           </div>
         </section>
+
+        {onOpenSources && (
+          <section className="space-y-2.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+              <BookOpen className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <span>{lang === 'ar' ? 'المصادر العلمية ومعايير البيانات' : 'Scientific Sources & Standards'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSources}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 transition-colors cursor-pointer"
+            >
+              <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                {lang === 'ar' ? 'عرض المراجع العلمية والوحدات' : 'IUPAC, NIST, RSC references & unit notes'}
+              </span>
+              <ChevronIcon className="w-4 h-4 text-slate-400" />
+            </button>
+          </section>
+        )}
       </div>
 
       {/* Language Picker Dialog */}
