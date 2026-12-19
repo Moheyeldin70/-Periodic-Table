@@ -1,7 +1,7 @@
 import React from 'react';
 import { ElementCategory, ElementData, Language } from '../types/element';
 import { UI_TEXT } from '../data/i18n';
-import { ElementTile } from './ElementTile';
+import { ElementTile, TableColorMode, TileMetric } from './ElementTile';
 
 interface PeriodicTableViewProps {
   elements: ElementData[];
@@ -10,6 +10,8 @@ interface PeriodicTableViewProps {
   lang: Language;
   viewMode: 'table' | 'grid';
   animateEntrance?: boolean;
+  tileMetric?: TileMetric;
+  colorMode?: TableColorMode;
   onSelectElement: (el: ElementData) => void;
   onSelectCategory: (cat: ElementCategory) => void;
 }
@@ -23,6 +25,8 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
   lang,
   viewMode,
   animateEntrance = false,
+  tileMetric = 'mass',
+  colorMode = 'category',
   onSelectElement,
   onSelectCategory,
 }) => {
@@ -57,6 +61,8 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
             compact={false}
             animateEntrance={animateEntrance}
             enterDelayMs={Math.min(idx, 18) * 16}
+            tileMetric={tileMetric}
+            colorMode={colorMode}
           />
         ))}
       </div>
@@ -106,6 +112,8 @@ export const PeriodicTableView: React.FC<PeriodicTableViewProps> = ({
               compact={true}
               animateEntrance={animateEntrance}
               enterDelayMs={(el.gridRow - 1 + (el.gridCol - 1)) * 12}
+              tileMetric={tileMetric}
+              colorMode={colorMode}
             />
           ))}
 

@@ -20,6 +20,8 @@ import {
   Plus,
   Check,
   AlertTriangle,
+  Download,
+  Copy,
 } from 'lucide-react';
 import { ElementData, Language } from '../types/element';
 import { CATEGORY_META, STATE_META, UI_TEXT } from '../data/i18n';
@@ -41,6 +43,7 @@ import { ElementCollection } from '../hooks/useUserLibrary';
 import { StateIcon } from './StateIcon';
 import { FormulaText } from './FormulaText';
 import { BohrModelSvg } from './BohrModelSvg';
+import { AtomicExplorer3D } from './AtomicExplorer3D';
 
 interface ElementModalProps {
   element: ElementData;
@@ -102,6 +105,8 @@ export const ElementModal: React.FC<ElementModalProps> = ({
 
   const [selectedShell, setSelectedShell] = useState<number | null>(null);
   const [animateBohr, setAnimateBohr] = useState(false);
+  const [atomicViewMode, setAtomicViewMode] = useState<'bohr' | '3d'>('bohr');
+  const [exportCopied, setExportCopied] = useState(false);
   const [selectedIsoIdx, setSelectedIsoIdx] = useState(0);
   const [showCollectionMenu, setShowCollectionMenu] = useState(false);
   const [newColName, setNewColName] = useState('');
@@ -111,6 +116,7 @@ export const ElementModal: React.FC<ElementModalProps> = ({
     setSelectedShell(null);
     setSelectedIsoIdx(0);
     setShowCollectionMenu(false);
+    setExportCopied(false);
   }, [element.number]);
 
   const hasPrev = element.number > 1;
@@ -164,6 +170,104 @@ export const ElementModal: React.FC<ElementModalProps> = ({
     if (!onCreateCollection || !newColName.trim()) return;
     onCreateCollection(newColName, [element.number]);
     setNewColName('');
+  };
+
+  const triggerDownload = (filename: string, content: string, mimeType: string) => {
+    try {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore download errors in restricted WebViews
+    }
+  };
+
+  const handleExportJson = () => {
+    const payload = {
+      atomicNumber: element.number,
+      symbol: element.symbol,
+      name: element.enName,
+      arabicName: element.arName,
+      latinName: element.latinName,
+      category: element.category,
+      period: element.period,
+      group: element.group,
+      block: element.block,
+      stateAt25C: element.state,
+      atomicMass: element.atomicMass,
+      hasStandardAtomicWeight: meta.hasStandardAtomicWeight,
+      electronConfig: element.electronConfig,
+      shells: element.shells,
+      oxidationStates: element.oxidationStates,
+      electronegativityPauling: element.electronegativity,
+      atomicRadiusPm: meta.atomicRadiusPm,
+      firstIonizationKjMol: meta.firstIonizationKjMol,
+      electronAffinityKjMol: meta.electronAffinityKjMol,
+      density: element.density,
+      meltingPoint: element.meltingPoint,
+      boilingPoint: element.boilingPoint,
+      naturalOccurrence: meta.naturalOccurrence,
+      isRadioactive: meta.isRadioactive,
+      discoveredYear: element.yearDiscovered,
+      discoveredBy: element.discoveredByEn,
+      uses: element.usesEn,
+      compounds: element.compounds.map((c) => ({ name: c.enName, formula: c.formula })),
+      sources: citedReferences.map((r) => `${r.shortTitle} (${r.edition})`),
+    };
+    triggerDownload(
+      `element-${element.number}-${element.symbol.toLowerCase()}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json;charset=utf-8',
+    );
+  };
+
+  const handleExportCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Z', 'Symbol', 'Name', 'ArabicName', 'LatinName', 'Category', 'Period', 'Group', 'Block',
+      'State25C', 'AtomicMass_u', 'ElectronConfig', 'Shells', 'OxidationStates', 'Electronegativity',
+      'AtomicRadius_pm', 'FirstIE_kJmol', 'ElectronAffinity_kJmol', 'Density', 'MeltingPoint',
+      'BoilingPoint', 'Occurrence', 'Radioactive', 'DiscoveredYear',
+    ];
+    const values = [
+      element.number, element.symbol, element.enName, element.arName, element.latinName,
+      element.category, element.period, element.group, element.block, element.state,
+      element.atomicMass, element.electronConfig, element.shells.join(';'),
+      element.oxidationStates, element.electronegativity, meta.atomicRadiusPm ?? '',
+      meta.firstIonizationKjMol ?? '', meta.electronAffinityKjMol ?? '',
+      element.density, element.meltingPoint, element.boilingPoint,
+      meta.naturalOccurrence, meta.isRadioactive ? 'Yes' : 'No', element.yearDiscovered,
+    ];
+    const csv = `${headers.map(esc).join(',')}\n${values.map(esc).join(',')}\n`;
+    triggerDownload(
+      `element-${element.number}-${element.symbol.toLowerCase()}.csv`,
+      csv,
+      'text/csv;charset=utf-8',
+    );
+  };
+
+  const handleCopySummary = async () => {
+    const text = [
+      `${element.enName} (${element.symbol}, Z=${element.number})`,
+      `Category: ${catMeta.names.en} | P${element.period} G${element.group} (${element.block}-block)`,
+      `Mass: ${element.atomicMass} u | Config: ${element.electronConfig}`,
+      `EN (Pauling): ${element.electronegativity} | Radius (calc.): ${meta.atomicRadiusPm ?? 'N/A'} pm`,
+      `1st IE: ${meta.firstIonizationKjMol ?? 'N/A'} kJ/mol | EA: ${meta.electronAffinityKjMol ?? 'N/A'} kJ/mol`,
+      `MP: ${element.meltingPoint} | BP: ${element.boilingPoint} | Density: ${element.density}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setExportCopied(true);
+      window.setTimeout(() => setExportCopied(false), 1800);
+    } catch {
+      // Fallback: ignore if clipboard unavailable
+    }
   };
 
   return (
@@ -433,14 +537,42 @@ export const ElementModal: React.FC<ElementModalProps> = ({
                 <Atom className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <span>{p.atomicStructure}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setAnimateBohr((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400 cursor-pointer"
-              >
-                {animateBohr ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                <span>{animateBohr ? 'Pause motion' : 'Animate shells'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAtomicViewMode('bohr')}
+                    className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                      atomicViewMode === 'bohr'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    2D Bohr
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAtomicViewMode('3d')}
+                    className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                      atomicViewMode === '3d'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    3D Quantum
+                  </button>
+                </div>
+                {atomicViewMode === 'bohr' && (
+                  <button
+                    type="button"
+                    onClick={() => setAnimateBohr((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:border-slate-400 cursor-pointer"
+                  >
+                    {animateBohr ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    <span>{animateBohr ? 'Pause' : 'Animate'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-5 items-center">
@@ -583,6 +715,18 @@ export const ElementModal: React.FC<ElementModalProps> = ({
               <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
               <span>{p.bohrCaveat}</span>
             </div>
+
+            {atomicViewMode === '3d' && (
+              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/60">
+                <AtomicExplorer3D
+                  atomicNumber={element.number}
+                  symbol={element.symbol}
+                  protons={protonCount}
+                  neutrons={neutronCount}
+                  shells={element.shells}
+                />
+              </div>
+            )}
           </section>
 
           {/* Scientific & Disputed Notes */}
@@ -859,22 +1003,52 @@ export const ElementModal: React.FC<ElementModalProps> = ({
             </section>
           </div>
 
-          {/* Data Sources Footer */}
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <BookOpen className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span className="font-medium">{p.dataProvenance}:</span>
-              <span>{citedReferences.map((r) => r.shortTitle).join(' · ')}</span>
-            </div>
-            {onOpenSources && (
+          {/* Export & Data Sources Footer */}
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Export:</span>
               <button
                 type="button"
-                onClick={onOpenSources}
-                className="text-sky-600 dark:text-sky-400 font-medium hover:underline cursor-pointer"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-sky-400 cursor-pointer"
               >
-                View full sources & conventions
+                <Download className="w-3 h-3" />
+                <span>JSON</span>
               </button>
-            )}
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-sky-400 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopySummary()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-sky-400 cursor-pointer"
+              >
+                {exportCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{exportCopied ? 'Copied' : 'Copy summary'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <BookOpen className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span className="font-medium">{p.dataProvenance}:</span>
+                <span>{citedReferences.map((r) => r.shortTitle).join(' · ')}</span>
+              </div>
+              {onOpenSources && (
+                <button
+                  type="button"
+                  onClick={onOpenSources}
+                  className="text-sky-600 dark:text-sky-400 font-medium hover:underline cursor-pointer"
+                >
+                  View full sources & conventions
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </motion.div>

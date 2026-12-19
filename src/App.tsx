@@ -16,6 +16,9 @@ import {
   Clock,
   BookOpen,
   Trash2,
+  Boxes,
+  Calculator,
+  MoreHorizontal,
 } from 'lucide-react';
 import { ALL_ELEMENTS } from './data/elements';
 import { CATEGORY_META, STATE_META, UI_TEXT } from './data/i18n';
@@ -54,6 +57,9 @@ import { CompareView } from './components/CompareView';
 import { TrendsView } from './components/TrendsView';
 import { LearningCenter } from './components/LearningCenter';
 import { ChemistryAssistant } from './components/ChemistryAssistant';
+import { MolecularExplorer } from './components/MolecularExplorer';
+import { ToolkitView } from './components/ToolkitView';
+import { TableColorMode, TileMetric } from './components/ElementTile';
 import { SourcesModal } from './components/SourcesModal';
 import { LaunchIntro } from './components/LaunchIntro';
 import {
@@ -76,9 +82,9 @@ const CATEGORY_ORDER: ElementCategory[] = [
 
 const STATE_ORDER: MatterState[] = ['solid', 'liquid', 'gas'];
 
-type ViewMode = 'table' | 'grid' | 'compare' | 'trends' | 'learn' | 'assistant';
+type ViewMode = 'table' | 'grid' | 'molecules' | 'toolkit' | 'compare' | 'trends' | 'learn' | 'assistant';
 
-const VALID_VIEWS: ViewMode[] = ['table', 'grid', 'compare', 'trends', 'learn', 'assistant'];
+const VALID_VIEWS: ViewMode[] = ['table', 'grid', 'molecules', 'toolkit', 'compare', 'trends', 'learn', 'assistant'];
 
 interface NavHistoryState {
   ptNav: true;
@@ -185,6 +191,9 @@ export default function App() {
   const [lang, setLang] = useState<Language>(getInitialLang);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [tileMetric, setTileMetric] = useState<TileMetric>('mass');
+  const [colorMode, setColorMode] = useState<TableColorMode>('category');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilterState>(EMPTY_ADVANCED_FILTERS);
   const [newCollectionName, setNewCollectionName] = useState('');
@@ -212,6 +221,8 @@ export default function App() {
     () => [
       { id: 'table', label: t.tableView, Icon: Table2 },
       { id: 'grid', label: t.gridView, Icon: LayoutGrid },
+      { id: 'molecules', label: p.navMolecules, Icon: Boxes },
+      { id: 'toolkit', label: p.navToolkit, Icon: Calculator },
       { id: 'compare', label: t.compareView, Icon: ArrowLeftRight },
       { id: 'trends', label: p.navTrends, Icon: TrendingUp },
       { id: 'learn', label: p.navLearn, Icon: GraduationCap },
@@ -219,6 +230,10 @@ export default function App() {
     ],
     [t, p],
   );
+
+  const mobilePrimaryItems = useMemo(() => navItems.slice(0, 4), [navItems]);
+  const mobileMoreItems = useMemo(() => navItems.slice(4), [navItems]);
+  const isMoreActive = mobileMoreItems.some((item) => item.id === viewMode);
 
   useEffect(() => {
     void hideNativeSplash();
@@ -423,6 +438,7 @@ export default function App() {
   const handleChangeViewMode = useCallback(
     (nextMode: ViewMode) => {
       setEntranceActive(false);
+      setMobileMoreOpen(false);
       if (nextMode === viewMode) return;
 
       if (isNativePlatform()) {
@@ -721,6 +737,32 @@ export default function App() {
                 onSelectElement={handleOpenElement}
               />
             </motion.section>
+          ) : viewMode === 'molecules' ? (
+            <motion.section
+              key="molecules"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={p.navMolecules}
+            >
+              <MolecularExplorer lang={lang} />
+            </motion.section>
+          ) : viewMode === 'toolkit' ? (
+            <motion.section
+              key="toolkit"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              aria-label={p.navToolkit}
+            >
+              <ToolkitView
+                lang={lang}
+                onOpenTrends={() => handleChangeViewMode('trends')}
+                onInspectElement={handleOpenElement}
+              />
+            </motion.section>
           ) : viewMode === 'learn' ? (
             <motion.section
               key="learn"
@@ -740,6 +782,8 @@ export default function App() {
                 onResetFlashcards={library.resetFlashcardProgress}
                 onRecordQuizAttempt={library.recordQuizAttempt}
                 onClearQuizHistory={library.clearQuizHistory}
+                onCompleteLesson={library.completeLesson}
+                onCompleteDailyChallenge={library.completeDailyChallenge}
                 onInspectElement={handleOpenElement}
               />
             </motion.section>
@@ -1119,7 +1163,7 @@ export default function App() {
                 })}
               </div>
 
-              {/* Quiet Status / Metadata Row */}
+              {/* Quiet Status / Metadata Row + Display Mode Selectors */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
@@ -1131,18 +1175,51 @@ export default function App() {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{t.roomTempNote}</span>
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer ms-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{t.clearFilters}</span>
+                    </button>
+                  )}
                 </div>
 
-                {hasActiveFilter && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>{t.clearFilters}</span>
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-[11px]">
+                    <span>Tile:</span>
+                    <select
+                      value={tileMetric}
+                      onChange={(e) => setTileMetric(e.target.value as TileMetric)}
+                      aria-label="Tile display metric"
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-[11px] font-medium"
+                    >
+                      <option value="mass">Atomic Mass</option>
+                      <option value="en">Electronegativity</option>
+                      <option value="radius">Atomic Radius</option>
+                      <option value="ie">1st Ionization</option>
+                      <option value="ea">Electron Affinity</option>
+                      <option value="block">Block (s/p/d/f)</option>
+                      <option value="state">State (25°C)</option>
+                    </select>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px]">
+                    <span>Color:</span>
+                    <select
+                      value={colorMode}
+                      onChange={(e) => setColorMode(e.target.value as TableColorMode)}
+                      aria-label="Table color mode"
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-[11px] font-medium"
+                    >
+                      <option value="category">Category</option>
+                      <option value="block">Block (s/p/d/f)</option>
+                      <option value="occurrence">Occurrence</option>
+                      <option value="radioactive">Radioactivity</option>
+                    </select>
+                  </label>
+                </div>
               </div>
 
               {/* Recently Viewed Quick Strip */}
@@ -1194,6 +1271,8 @@ export default function App() {
                     lang={lang}
                     viewMode={viewMode}
                     animateEntrance={entranceActive}
+                    tileMetric={tileMetric}
+                    colorMode={colorMode}
                     onSelectElement={handleOpenElement}
                     onSelectCategory={handleToggleCategory}
                   />
@@ -1263,46 +1342,114 @@ export default function App() {
         </div>
       </motion.footer>
 
-      {/* Bottom Navigation Bar (shown when navBarPos === 'bottom') */}
+      {/* Bottom Navigation Bar (5 spacious items + More sheet on mobile) */}
       {navBarPos === 'bottom' && (
-        <nav
-          aria-label="Bottom navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
-        >
-          <div className="grid grid-cols-6 h-16 items-center">
-            {navItems.map(({ id, label, Icon }) => {
-              const active = viewMode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleChangeViewMode(id)}
-                  className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-0.5 cursor-pointer active:scale-[0.96] transition-transform"
-                  aria-current={active ? 'page' : undefined}
+        <>
+          <AnimatePresence>
+            {mobileMoreOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                onClick={() => setMobileMoreOpen(false)}
+                className="md:hidden fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-[1px]"
+              >
+                <motion.div
+                  initial={{ y: 24, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 20, opacity: 0 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="fixed bottom-16 inset-x-3 pb-safe rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-2 grid grid-cols-2 gap-1.5"
                 >
-                  <span
-                    className={`inline-flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
-                      active
-                        ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
+                  {mobileMoreItems.map(({ id, label, Icon }) => {
+                    const active = viewMode === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => handleChangeViewMode(id)}
+                        className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold min-h-[48px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <nav
+            aria-label="Bottom navigation"
+            className="md:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800"
+          >
+            <div className="grid grid-cols-5 h-16 items-center">
+              {mobilePrimaryItems.map(({ id, label, Icon }) => {
+                const active = viewMode === id && !mobileMoreOpen;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleChangeViewMode(id)}
+                    className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-0.5 cursor-pointer active:scale-[0.96] transition-transform"
+                    aria-current={active ? 'page' : undefined}
                   >
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <span
-                    className={`text-[10px] leading-none truncate max-w-full ${
-                      active
-                        ? 'font-bold text-slate-900 dark:text-white'
-                        : 'font-medium text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+                    <span
+                      className={`inline-flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
+                        active
+                          ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span
+                      className={`text-[10px] leading-none truncate max-w-full ${
+                        active
+                          ? 'font-bold text-slate-900 dark:text-white'
+                          : 'font-medium text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen((v) => !v)}
+                className="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] px-0.5 cursor-pointer active:scale-[0.96] transition-transform"
+                aria-expanded={mobileMoreOpen}
+              >
+                <span
+                  className={`inline-flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
+                    mobileMoreOpen || isMoreActive
+                      ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </span>
+                <span
+                  className={`text-[10px] leading-none truncate max-w-full ${
+                    mobileMoreOpen || isMoreActive
+                      ? 'font-bold text-slate-900 dark:text-white'
+                      : 'font-medium text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {p.navMore}
+                </span>
+              </button>
+            </div>
+          </nav>
+        </>
       )}
 
       {/* Element Details Modal */}

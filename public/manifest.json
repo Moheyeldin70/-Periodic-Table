@@ -1,0 +1,11 @@
+{
+  "name": "Interactive Periodic Table",
+  "short_name": "Periodic Table",
+  "description": "Offline-first 12-language chemistry learning platform with 118 elements, 3D quantum orbitals, molecular explorer, and exact chemistry toolkit.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "orientation": "any",
+  "categories": ["education", "science"]
+}

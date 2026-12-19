@@ -17,6 +17,10 @@
     "StatusBar": {
       "overlaysWebView": false,
       "style": "LIGHT"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "resizeOnFullScreen": true
     }
   }
 }

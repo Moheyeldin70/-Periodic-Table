@@ -26,12 +26,21 @@ export interface QuizAttempt {
   timestamp: number;
 }
 
+export interface SrsEntry {
+  intervalDays: number;
+  ease: number;
+  dueAt: number;
+}
+
 export interface LearningProgress {
   masteredFlashcards: number[];
   reviewFlashcards: number[];
   quizHistory: QuizAttempt[];
   bestStreak: number;
   currentStreak: number;
+  srsMap: Record<number, SrsEntry>;
+  completedLessons: string[];
+  dailyChallengesDone: string[];
 }
 
 const STORAGE_KEYS = {
@@ -47,6 +56,9 @@ const DEFAULT_LEARNING: LearningProgress = {
   quizHistory: [],
   bestStreak: 0,
   currentStreak: 0,
+  srsMap: {},
+  completedLessons: [],
+  dailyChallengesDone: [],
 };
 
 function safeReadJson<T>(key: string, fallback: T): T {
@@ -95,6 +107,9 @@ export function useUserLibrary() {
       quizHistory: Array.isArray(saved.quizHistory) ? saved.quizHistory.slice(0, 50) : [],
       bestStreak: typeof saved.bestStreak === 'number' ? saved.bestStreak : 0,
       currentStreak: typeof saved.currentStreak === 'number' ? saved.currentStreak : 0,
+      srsMap: saved.srsMap && typeof saved.srsMap === 'object' ? saved.srsMap : {},
+      completedLessons: Array.isArray(saved.completedLessons) ? saved.completedLessons : [],
+      dailyChallengesDone: Array.isArray(saved.dailyChallengesDone) ? saved.dailyChallengesDone : [],
     };
   });
 
@@ -157,19 +172,43 @@ export function useUserLibrary() {
   }, []);
 
   const markFlashcardMastered = useCallback((atomicNumber: number) => {
-    setLearning((prev) => ({
-      ...prev,
-      masteredFlashcards: Array.from(new Set([...prev.masteredFlashcards, atomicNumber])).sort((a, b) => a - b),
-      reviewFlashcards: prev.reviewFlashcards.filter((z) => z !== atomicNumber),
-    }));
+    setLearning((prev) => {
+      const cur = prev.srsMap[atomicNumber] ?? { intervalDays: 1, ease: 2.5, dueAt: 0 };
+      const nextInterval = cur.intervalDays <= 1 ? 3 : Math.min(60, Math.round(cur.intervalDays * cur.ease));
+      const nextEase = Math.min(3.0, Number((cur.ease + 0.1).toFixed(2)));
+      return {
+        ...prev,
+        masteredFlashcards: Array.from(new Set([...prev.masteredFlashcards, atomicNumber])).sort((a, b) => a - b),
+        reviewFlashcards: prev.reviewFlashcards.filter((z) => z !== atomicNumber),
+        srsMap: {
+          ...prev.srsMap,
+          [atomicNumber]: {
+            intervalDays: nextInterval,
+            ease: nextEase,
+            dueAt: Date.now() + nextInterval * 86_400_000,
+          },
+        },
+      };
+    });
   }, []);
 
   const markFlashcardReview = useCallback((atomicNumber: number) => {
-    setLearning((prev) => ({
-      ...prev,
-      masteredFlashcards: prev.masteredFlashcards.filter((z) => z !== atomicNumber),
-      reviewFlashcards: Array.from(new Set([...prev.reviewFlashcards, atomicNumber])).sort((a, b) => a - b),
-    }));
+    setLearning((prev) => {
+      const cur = prev.srsMap[atomicNumber] ?? { intervalDays: 1, ease: 2.5, dueAt: 0 };
+      return {
+        ...prev,
+        masteredFlashcards: prev.masteredFlashcards.filter((z) => z !== atomicNumber),
+        reviewFlashcards: Array.from(new Set([...prev.reviewFlashcards, atomicNumber])).sort((a, b) => a - b),
+        srsMap: {
+          ...prev.srsMap,
+          [atomicNumber]: {
+            intervalDays: 1,
+            ease: Math.max(1.3, Number((cur.ease - 0.2).toFixed(2))),
+            dueAt: Date.now(),
+          },
+        },
+      };
+    });
   }, []);
 
   const resetFlashcardProgress = useCallback(() => {
@@ -177,6 +216,25 @@ export function useUserLibrary() {
       ...prev,
       masteredFlashcards: [],
       reviewFlashcards: [],
+      srsMap: {},
+    }));
+  }, []);
+
+  const completeLesson = useCallback((lessonId: string) => {
+    setLearning((prev) => ({
+      ...prev,
+      completedLessons: prev.completedLessons.includes(lessonId)
+        ? prev.completedLessons
+        : [...prev.completedLessons, lessonId],
+    }));
+  }, []);
+
+  const completeDailyChallenge = useCallback((dateKey: string) => {
+    setLearning((prev) => ({
+      ...prev,
+      dailyChallengesDone: prev.dailyChallengesDone.includes(dateKey)
+        ? prev.dailyChallengesDone
+        : [...prev.dailyChallengesDone, dateKey].slice(-90),
     }));
   }, []);
 
@@ -228,5 +286,7 @@ export function useUserLibrary() {
     resetFlashcardProgress,
     recordQuizAttempt,
     clearQuizHistory,
+    completeLesson,
+    completeDailyChallenge,
   };
 }

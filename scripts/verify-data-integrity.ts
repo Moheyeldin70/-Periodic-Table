@@ -12,6 +12,15 @@ import {
 } from '../src/utils/chemistry';
 import { generateQuizQuestions } from '../src/components/LearningCenter';
 import { LANGUAGE_OPTIONS, getLocalizedElement } from '../src/utils/localization';
+import {
+  parseChemicalFormula,
+  calculateMolarMass,
+  balanceChemicalEquation,
+  calculateOxidationStates,
+  convertUnit,
+  buildAufbauBoxes,
+} from '../src/utils/chemistryToolkit';
+import { MOLECULE_LIBRARY } from '../src/data/molecules';
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -127,6 +136,87 @@ test('All 12 languages localize element names, uses, and compounds', () => {
     assert.ok(loc.name.length > 0);
     assert.ok(loc.uses.length > 0);
     assert.ok(loc.compounds.length >= 1);
+  }
+});
+
+test('Formula parser handles nested parentheses and hydrates', () => {
+  const ca = parseChemicalFormula('Ca(OH)2');
+  assert.equal(ca.error, undefined);
+  assert.deepEqual(ca.counts, { Ca: 1, O: 2, H: 2 });
+
+  const cuso4 = parseChemicalFormula('CuSO4·5H2O');
+  assert.equal(cuso4.error, undefined);
+  assert.deepEqual(cuso4.counts, { Cu: 1, S: 1, O: 9, H: 10 });
+});
+
+test('Molar mass calculator produces accurate IUPAC totals', () => {
+  const h2o = calculateMolarMass('H2O');
+  assert.equal(h2o.error, undefined);
+  assert.ok(Math.abs(h2o.total - 18.015) < 0.05, `Expected H2O ~18.015, got ${h2o.total}`);
+
+  const h2so4 = calculateMolarMass('H2SO4');
+  assert.equal(h2so4.error, undefined);
+  assert.ok(Math.abs(h2so4.total - 98.079) < 0.1, `Expected H2SO4 ~98.079, got ${h2so4.total}`);
+});
+
+test('Chemical equation balancer solves standard and redox reactions exactly', () => {
+  const r1 = balanceChemicalEquation('Fe + O2 -> Fe2O3');
+  assert.equal(r1.error, undefined);
+  assert.equal(r1.balanced, '4Fe + 3O2 → 2Fe2O3');
+
+  const r2 = balanceChemicalEquation('C3H8 + O2 -> CO2 + H2O');
+  assert.equal(r2.error, undefined);
+  assert.equal(r2.balanced, 'C3H8 + 5O2 → 3CO2 + 4H2O');
+
+  const r3 = balanceChemicalEquation('KMnO4 + HCl -> KCl + MnCl2 + H2O + Cl2');
+  assert.equal(r3.error, undefined);
+  assert.equal(r3.balanced, '2KMnO4 + 16HCl → 2KCl + 2MnCl2 + 8H2O + 5Cl2');
+  for (const chk of r3.elementChecks) {
+    assert.equal(chk.left, chk.right, `Unbalanced element ${chk.symbol}`);
+  }
+});
+
+test('Oxidation state solver handles acids, polyatomic ions, peroxides, OF2, and hydrides', () => {
+  const h2so4 = calculateOxidationStates('H2SO4', 0);
+  assert.equal(h2so4.assignments.find((a) => a.symbol === 'S')?.oxidationState, 6);
+
+  const so4 = calculateOxidationStates('SO4', -2);
+  assert.equal(so4.assignments.find((a) => a.symbol === 'S')?.oxidationState, 6);
+
+  const h2o2 = calculateOxidationStates('H2O2', 0);
+  assert.equal(h2o2.assignments.find((a) => a.symbol === 'O')?.oxidationState, -1);
+
+  const of2 = calculateOxidationStates('OF2', 0);
+  assert.equal(of2.assignments.find((a) => a.symbol === 'O')?.oxidationState, 2);
+
+  const nah = calculateOxidationStates('NaH', 0);
+  assert.equal(nah.assignments.find((a) => a.symbol === 'H')?.oxidationState, -1);
+});
+
+test('Unit converter and Aufbau orbital box builder produce accurate values', () => {
+  assert.ok(Math.abs(convertUnit('temperature', 25, 'C', 'K') - 298.15) < 1e-6);
+  assert.ok(Math.abs(convertUnit('pressure', 1, 'atm', 'kPa') - 101.325) < 1e-6);
+  assert.ok(Math.abs(convertUnit('energy', 1, 'eV', 'kJ/mol') - 96.48533212) < 1e-4);
+
+  const cBoxes = buildAufbauBoxes(6); // 1s2 2s2 2p2 (Hund: [1, 1, 0])
+  assert.deepEqual(cBoxes.find((b) => b.label === '2p')?.boxes, [1, 1, 0]);
+  const nBoxes = buildAufbauBoxes(7); // 2p3 -> [1, 1, 1]
+  assert.deepEqual(nBoxes.find((b) => b.label === '2p')?.boxes, [1, 1, 1]);
+});
+
+test('Molecular library contains valid element symbols and in-bounds bond indices', () => {
+  const validSymbols = new Set(ALL_ELEMENTS.map((e) => e.symbol));
+  assert.ok(MOLECULE_LIBRARY.length >= 18);
+  for (const mol of MOLECULE_LIBRARY) {
+    assert.ok(mol.atoms.length >= 2, `Molecule ${mol.id} must have >= 2 atoms`);
+    for (const atom of mol.atoms) {
+      assert.ok(validSymbols.has(atom.element), `Unknown element ${atom.element} in ${mol.id}`);
+    }
+    for (const bond of mol.bonds) {
+      assert.ok(bond.from >= 0 && bond.from < mol.atoms.length, `Bond from out of bounds in ${mol.id}`);
+      assert.ok(bond.to >= 0 && bond.to < mol.atoms.length, `Bond to out of bounds in ${mol.id}`);
+      assert.notEqual(bond.from, bond.to, `Self-bond in ${mol.id}`);
+    }
   }
 });
 

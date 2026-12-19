@@ -1,8 +1,50 @@
 import React from 'react';
 import { ElementData, Language } from '../types/element';
 import { CATEGORY_META, STATE_META } from '../data/i18n';
+import { getScientificMeta } from '../data/scientificData';
 import { getElementName } from '../utils/localization';
 import { StateIcon } from './StateIcon';
+
+export type TileMetric = 'mass' | 'en' | 'radius' | 'ie' | 'ea' | 'block' | 'state';
+export type TableColorMode = 'category' | 'block' | 'occurrence' | 'radioactive';
+
+const BLOCK_CLASSES: Record<'s' | 'p' | 'd' | 'f', string> = {
+  s: 'bg-sky-50 border-sky-200 text-sky-950 hover:border-sky-400 dark:bg-sky-950/45 dark:border-sky-800/70 dark:text-sky-100',
+  p: 'bg-emerald-50 border-emerald-200 text-emerald-950 hover:border-emerald-400 dark:bg-emerald-950/45 dark:border-emerald-800/70 dark:text-emerald-100',
+  d: 'bg-amber-50 border-amber-200 text-amber-950 hover:border-amber-400 dark:bg-amber-950/45 dark:border-amber-800/70 dark:text-amber-100',
+  f: 'bg-violet-50 border-violet-200 text-violet-950 hover:border-violet-400 dark:bg-violet-950/45 dark:border-violet-800/70 dark:text-violet-100',
+};
+
+const OCCURRENCE_CLASSES: Record<string, string> = {
+  primordial: 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/45 dark:border-emerald-800/70 dark:text-emerald-100',
+  'trace-decay': 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/45 dark:border-amber-800/70 dark:text-amber-100',
+  synthetic: 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-950 dark:bg-fuchsia-950/45 dark:border-fuchsia-800/70 dark:text-fuchsia-100',
+};
+
+function getTileFooterValue(element: ElementData, metric: TileMetric, stateShort: string): string {
+  const meta = getScientificMeta(element.number);
+  switch (metric) {
+    case 'en':
+      return element.electronegativity && element.electronegativity !== '—' ? element.electronegativity : '—';
+    case 'radius':
+      return meta.atomicRadiusPm !== null ? `${meta.atomicRadiusPm} pm` : '—';
+    case 'ie':
+      return meta.firstIonizationKjMol !== null ? `${Math.round(meta.firstIonizationKjMol)} kJ` : '—';
+    case 'ea':
+      return meta.electronAffinityKjMol !== null
+        ? `${Math.round(meta.electronAffinityKjMol)} kJ`
+        : meta.electronAffinityStatus === 'unbound'
+          ? '≤0'
+          : '—';
+    case 'block':
+      return `${element.block}-block`;
+    case 'state':
+      return stateShort;
+    case 'mass':
+    default:
+      return element.atomicMass;
+  }
+}
 
 interface ElementTileProps {
   element: ElementData;
@@ -13,6 +55,8 @@ interface ElementTileProps {
   compact?: boolean;
   animateEntrance?: boolean;
   enterDelayMs?: number;
+  tileMetric?: TileMetric;
+  colorMode?: TableColorMode;
 }
 
 export const ElementTile: React.FC<ElementTileProps> = ({
@@ -24,13 +68,29 @@ export const ElementTile: React.FC<ElementTileProps> = ({
   compact = true,
   animateEntrance = false,
   enterDelayMs = 0,
+  tileMetric = 'mass',
+  colorMode = 'category',
 }) => {
   const catMeta = CATEGORY_META[element.category];
   const stateMeta = STATE_META[element.state];
+  const sciMeta = getScientificMeta(element.number);
   const displayName = getElementName(element, lang);
   const stateName = stateMeta.names[lang];
   const stateShort = stateMeta.shorts[lang];
   const catName = catMeta.names[lang];
+  const footerValue = getTileFooterValue(element, tileMetric, stateShort);
+
+  const colorClasses =
+    colorMode === 'block'
+      ? BLOCK_CLASSES[element.block]
+      : colorMode === 'occurrence'
+        ? OCCURRENCE_CLASSES[sciMeta.naturalOccurrence] ?? catMeta.tileClasses
+        : colorMode === 'radioactive'
+          ? sciMeta.isRadioactive
+            ? 'bg-amber-100/90 border-amber-400 text-amber-950 dark:bg-amber-950/60 dark:border-amber-600/80 dark:text-amber-100'
+            : 'bg-slate-50 border-slate-200 text-slate-800 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200'
+          : catMeta.tileClasses;
+
   const tileTitle =
     lang === 'en'
       ? `${element.number}. ${element.enName} (${element.arName}) — ${element.latinName}`
@@ -49,7 +109,7 @@ export const ElementTile: React.FC<ElementTileProps> = ({
         }
         className={`group text-start flex flex-col justify-between p-4 rounded-xl border transition-all duration-150 cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
           animateEntrance ? 'pt-tile-enter ' : ''
-        }${catMeta.tileClasses} ${
+        }${colorClasses} ${
           isSelected
             ? 'ring-2 ring-sky-500 dark:ring-sky-400 shadow-sm'
             : ''
@@ -78,7 +138,7 @@ export const ElementTile: React.FC<ElementTileProps> = ({
         <div className="flex items-center justify-between gap-2 text-[11px] opacity-75 w-full pt-2 border-t border-current/10">
           <span className="truncate">{catName}</span>
           <span dir="ltr" className="font-mono-tabular shrink-0">
-            {element.atomicMass}
+            {footerValue}
           </span>
         </div>
       </button>
@@ -100,7 +160,7 @@ export const ElementTile: React.FC<ElementTileProps> = ({
       }
       className={`relative flex flex-col justify-between p-1.5 rounded-lg border text-left transition-all duration-150 cursor-pointer select-none min-h-[68px] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-500 ${
         animateEntrance ? 'pt-tile-enter ' : ''
-      }${catMeta.tileClasses} ${
+      }${colorClasses} ${
         isMatched
           ? 'opacity-100 hover:-translate-y-0.5 hover:shadow-sm z-0 hover:z-10'
           : 'opacity-20 grayscale-[45%] hover:opacity-75'
@@ -133,10 +193,10 @@ export const ElementTile: React.FC<ElementTileProps> = ({
         </span>
       </div>
 
-      {/* Bottom: Atomic Mass */}
+      {/* Bottom: Configurable Metric */}
       <div className="w-full text-center leading-none">
         <span className="font-mono-tabular text-[8.5px] opacity-65 block truncate">
-          {element.atomicMass}
+          {footerValue}
         </span>
       </div>
     </button>

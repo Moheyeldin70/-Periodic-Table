@@ -4,6 +4,9 @@ export interface PlatformLabels {
   navTrends: string;
   navLearn: string;
   navAssistant: string;
+  navMolecules: string;
+  navToolkit: string;
+  navMore: string;
   filters: string;
   favorites: string;
   recent: string;
@@ -35,6 +38,9 @@ const EN_LABELS: PlatformLabels = {
   navTrends: 'Trends',
   navLearn: 'Learn',
   navAssistant: 'AI Tutor',
+  navMolecules: 'Molecules',
+  navToolkit: 'Toolkit',
+  navMore: 'More',
   filters: 'Filters',
   favorites: 'Favorites',
   recent: 'Recently Viewed',
@@ -68,6 +74,9 @@ const AR_LABELS: PlatformLabels = {
   navTrends: 'الاتجاهات',
   navLearn: 'التعلّم',
   navAssistant: 'المساعد',
+  navMolecules: 'الجزيئات',
+  navToolkit: 'الأدوات',
+  navMore: 'المزيد',
   filters: 'تصفية',
   favorites: 'المفضلة',
   recent: 'شوهد مؤخراً',
